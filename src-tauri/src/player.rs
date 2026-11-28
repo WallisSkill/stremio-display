@@ -882,6 +882,7 @@ impl Player {
                 ("idle", "yes"),
                 ("keep-open", "no"),
                 ("cache", "yes"),
+                ("cache-secs", "120"),
                 ("demuxer-max-bytes", "150MiB"),
                 ("demuxer-max-back-bytes", "40MiB"),
                 ("sub-font-size", "44"),

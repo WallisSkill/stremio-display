@@ -42,13 +42,11 @@ jobs:
           tool: tauri-cli@2
 
       - name: Download libmpv
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -e
           mkdir -p "$RUNNER_TEMP/mpv"
-          gh release download --repo shinchiro/mpv-winbuild-cmake --pattern "mpv-dev-x86_64-2*.7z" --dir "$RUNNER_TEMP/mpv"
-          ls -la "$RUNNER_TEMP/mpv"
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/mpv/mpv.7z" "https://downloads.sourceforge.net/project/mpv-player-windows/libmpv/mpv-dev-x86_64-20260607-git-71ebd08.7z"
+          (cd "$RUNNER_TEMP/mpv" && echo "faa0be46643cd889a1d816696f60b9962d7bb70e9d9d6e619da368d0b22211d6  mpv.7z" | sha256sum -c -)
           7z e -y -r -o"$RUNNER_TEMP/mpv/out" "$RUNNER_TEMP"/mpv/*.7z libmpv-2.dll
           cp "$RUNNER_TEMP/mpv/out/libmpv-2.dll" src-tauri/libmpv-2.dll
           ls -la src-tauri/libmpv-2.dll

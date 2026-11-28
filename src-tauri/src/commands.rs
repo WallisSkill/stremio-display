@@ -530,6 +530,8 @@ pub async fn play(
     if std::fs::create_dir_all(&spill).is_ok() {
         extra.push(("cache-on-disk".to_string(), "yes".to_string()));
         extra.push(("demuxer-cache-dir".to_string(), spill.to_string_lossy().into_owned()));
+        extra.push(("demuxer-max-bytes".to_string(), "6MiB".to_string()));
+        extra.push(("demuxer-max-back-bytes".to_string(), "3MiB".to_string()));
     }
     let shaders = st.cache_dir.join("mpv-shaders");
     if std::fs::create_dir_all(&shaders).is_ok() {

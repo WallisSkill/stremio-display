@@ -1266,8 +1266,10 @@ async function thumbBitmap(r) {
   return { bitmap: await createImageBitmap(new ImageData(raw, r.w, r.h)), w: r.w, h: r.h };
 }
 
+const thumbSpare = () => !pl.s.buffering && cachedAhead() >= Math.min(30, (pl.s.duration || 0) - (pl.s.time || 0) - 1);
+
 function thumbRun() {
-  if (!thumbWanted()) return;
+  if (!thumbWanted() || !thumbSpare()) return;
   pl.thumbInflight ||= new Set();
   while (pl.thumbInflight.size < THUMB_PARALLEL) {
     const key = thumbNext();
@@ -2008,9 +2010,30 @@ function applyAudioLayout() {
 const UPSCALE_MODES = ["off", "fast", "best"];
 const upscaleMode = () => { const m = pref("upscale", "off"); return UPSCALE_MODES.includes(m) ? m : "off"; };
 
+const is4K = (stream) => !!stream && (quality(stream).tags.some(([t]) => t === "4K") || /2160p|\b4k\b|uhd/i.test(stream.behaviorHints?.filename || ""));
+
 function applyUpscale() {
   if (!TAURI || !pl.open) return;
-  call("player_upscale", { mode: upscaleMode() }).catch(() => {});
+  call("player_upscale", { mode: is4K(pl.ctx?.stream) ? "off" : upscaleMode() }).catch(() => {});
+}
+
+const READ_AHEAD_SECS = 120;
+
+function applyReadAhead() {
+  if (!TAURI || !pl.open) return;
+  call("player_set", { name: "cache-secs", value: String(READ_AHEAD_SECS) }).catch(() => {});
+}
+
+const cachedAhead = () => (pl.s.cache != null ? pl.s.cache - (pl.s.time || 0) : 0);
+
+function watchStarved() {
+  const s = pl.s;
+  if (!TAURI || pl.starved === pl.session) return;
+  if (!s.loaded || !s.buffering || s.paused || cachedAhead() < 6) { pl.starvedSince = 0; return; }
+  pl.starvedSince ||= Date.now();
+  if (Date.now() - pl.starvedSince < 1500) return;
+  pl.starved = pl.session;
+  call("player_set", { name: "demuxer-max-bytes", value: "512KiB" }).catch(() => {});
 }
 
 function curTime() {
@@ -2217,11 +2240,11 @@ function onPlayerState(s) {
     applyFill(fillMode);
     applyAudioLayout();
     applyUpscale();
+    applyReadAhead();
     setTimeout(() => autoSub(session), 600);
     pl.reveal = { at: Date.now(), t0: s.time || 0 };
-    clearTimeout(pl.revealTimer);
-    pl.revealTimer = setTimeout(() => { if (pl.open && pl.session === session) revealVideo(); }, 20000);
   }
+  watchStarved();
   if (pl.reveal && frameShown()) revealVideo();
   srcTimeSave(false);
   if ((MINI_CLASS === "pip" || pl.miniAuto) && pl.miniOk && s.paused != null && !!s.paused !== pl.pipPaused) {
@@ -2237,9 +2260,7 @@ function onPlayerState(s) {
 function frameShown() {
   const s = pl.s;
   const waited = Date.now() - pl.reveal.at;
-  if (!s.loaded) return false;
-  if (waited > 20000) return true;
-  if (s.buffering) return false;
+  if (!s.loaded || s.buffering) return false;
   return Math.abs((s.time || 0) - pl.reveal.t0) > 0.12 || (!!s.paused && waited > 700) || waited > 6000;
 }
 
