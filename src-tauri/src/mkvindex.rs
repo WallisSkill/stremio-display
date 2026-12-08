@@ -8,6 +8,7 @@ const MAX_CUES_BYTES: u64 = 16 << 20;
 const TIMEOUT: Duration = Duration::from_secs(25);
 const MIN_SHOWN_MS: i64 = 200;
 const MIN_TRACK_CUES: usize = 50;
+const MAX_SAME_DURATION: f64 = 0.5;
 
 const EBML: u64 = 0x1A45DFA3;
 const SEGMENT: u64 = 0x18538067;
@@ -296,11 +297,23 @@ pub async fn subtitle_tracks(http: &reqwest::Client, url: &str, headers: &[Strin
     Ok(tracks)
 }
 
+fn real_durations(t: &SubTrack) -> bool {
+    let mut count: std::collections::HashMap<i64, usize> = std::collections::HashMap::new();
+    let mut known = 0;
+    for d in t.cues.iter().filter_map(|c| c.1).filter(|&d| d >= MIN_SHOWN_MS) {
+        *count.entry(d).or_default() += 1;
+        known += 1;
+    }
+    let most = count.values().copied().max().unwrap_or(0);
+    known > 0 && (known < MIN_TRACK_CUES || (most as f64) < known as f64 * MAX_SAME_DURATION)
+}
+
 fn edges(t: &SubTrack) -> Vec<i64> {
+    let ends = real_durations(t);
     let mut out: Vec<i64> = Vec::with_capacity(t.cues.len() * 2);
     for &(a, d) in &t.cues {
         out.push(a);
-        if let Some(d) = d.filter(|&d| d >= MIN_SHOWN_MS) {
+        if let Some(d) = d.filter(|&d| ends && d >= MIN_SHOWN_MS) {
             out.push(a + d);
         }
     }
@@ -368,10 +381,23 @@ mod tests {
             name: name.into(),
             codec: "S_TEXT/UTF8".into(),
             forced,
-            cues: (0..n).map(|i| (i * 4_000, Some(1_500))).collect(),
+            cues: (0..n).map(|i| (i * 4_000, Some(1_000 + (i % 7) * 150))).collect(),
         };
         let tracks = vec![make(3, "eng", "forced", false, 400), make(4, "fre", "", false, 900), make(5, "eng", "", false, 800), make(6, "eng", "", true, 950), make(7, "und", "", false, 20)];
         let lens: Vec<usize> = reference_edges(&tracks).iter().map(|c| c.len()).collect();
         assert_eq!(lens, vec![1800, 1600]);
+    }
+
+    #[test]
+    fn ignores_one_duration_written_for_every_cue() {
+        let track = SubTrack {
+            number: 5,
+            lang: String::new(),
+            name: String::new(),
+            codec: "S_HDMV/PGS".into(),
+            forced: false,
+            cues: (0..300).map(|i| (i * 2_000 + (i % 5) * 37, Some(1_000))).collect(),
+        };
+        assert_eq!(edges(&track).len(), 300);
     }
 }

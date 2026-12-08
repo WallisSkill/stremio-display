@@ -2254,6 +2254,7 @@ function onPlayerState(s) {
   }
   watchStarved();
   followSegs();
+  if (s.tracks && wasLoaded) autoSubSync(pl.session);
   if (pl.reveal && frameShown()) revealVideo();
   srcTimeSave(false);
   if ((MINI_CLASS === "pip" || pl.miniAuto) && pl.miniOk && s.paused != null && !!s.paused !== pl.pipPaused) {
@@ -2825,6 +2826,9 @@ function toggleSubSync() {
 
 function autoSubSync(session) {
   if (!pl.syncOk || !pref("subautosync", true) || pl.session !== session || syncState()?.running || syncState()?.follow || !currentSubUrl() || !syncSource()) return;
+  const key = `${session}|${currentSubUrl()}`;
+  if (pl.autoSynced === key) return;
+  pl.autoSynced = key;
   runSubSync();
 }
 
