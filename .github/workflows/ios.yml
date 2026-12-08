@@ -93,7 +93,7 @@ jobs:
         working-directory: src-tauri
         run: |
           set -o pipefail
-          VERSION="0.1.${{ github.run_number }}"
+          VERSION="0.2.$(( ${{ github.run_number }} - 112 ))"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           printf '{"version":"%s"}' "$VERSION" > "$RUNNER_TEMP/version.json"
           cargo tauri ios build --no-sign --config "$RUNNER_TEMP/version.json" -v 2>&1 | tee "$RUNNER_TEMP/build.log"

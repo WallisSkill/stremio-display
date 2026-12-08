@@ -58,7 +58,7 @@ jobs:
       - name: Build APK
         run: |
           set -o pipefail
-          VERSION="0.1.${{ github.run_number }}"
+          VERSION="0.2.$(( ${{ github.run_number }} - 101 ))"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           printf '{"version":"%s"}' "$VERSION" > "$RUNNER_TEMP/version.json"
           cd src-tauri

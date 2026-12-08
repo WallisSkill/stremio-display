@@ -48,7 +48,7 @@ jobs:
           NO_STRIP: "true"
         run: |
           set -e
-          VERSION="0.1.${{ github.run_number }}"
+          VERSION="0.2.$(( ${{ github.run_number }} - 63 ))"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           printf '{"version":"%s"}' "$VERSION" > "$RUNNER_TEMP/version.json"
           cd src-tauri
