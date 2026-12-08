@@ -11,6 +11,7 @@ mod player;
 mod server;
 mod state;
 mod subinfo;
+mod subsync;
 mod torrent;
 #[cfg(desktop)]
 mod update;
@@ -82,6 +83,8 @@ pub fn run() {
             commands::player_command,
             commands::player_set,
             commands::player_upscale,
+            commands::subtitle_sync,
+            commands::subtitle_listen,
             commands::upscale_modes,
             commands::player_background,
             commands::player_fill,

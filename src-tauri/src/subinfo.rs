@@ -39,6 +39,10 @@ pub fn summarize(raw: &str) -> Value {
     })
 }
 
+pub fn timings(raw: &str) -> Vec<(i64, i64)> {
+    parse(raw).into_iter().map(|c| (c.start as i64, c.end as i64)).filter(|(a, b)| b > a).collect()
+}
+
 fn parse(raw: &str) -> Vec<Cue> {
     let text = raw.trim_start_matches('\u{feff}').replace("\r\n", "\n").replace('\r', "\n");
     if text.contains("[Events]") || text.lines().any(|l| l.starts_with("Dialogue:")) {

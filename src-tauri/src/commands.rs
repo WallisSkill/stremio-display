@@ -925,10 +925,14 @@ pub async fn subtitles(st: State<'_, AppState>, kind: String, id: String) -> R<V
 
 #[tauri::command]
 pub async fn subtitle_info(st: State<'_, AppState>, url: String) -> R<Value> {
+    Ok(crate::subinfo::summarize(&fetch_subtitle(&st.http, &url).await?))
+}
+
+async fn fetch_subtitle(http: &reqwest::Client, url: &str) -> R<String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err(crate::util::msg("err.badSubUrl"));
     }
-    let mut resp = st.http.get(&url).send().await.map_err(|e| e.to_string())?;
+    let mut resp = http.get(url).send().await.map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Err(format!("HTTP {}", resp.status()));
     }
@@ -939,7 +943,57 @@ pub async fn subtitle_info(st: State<'_, AppState>, url: String) -> R<Value> {
             return Err(crate::util::msg("err.subTooBig"));
         }
     }
-    Ok(crate::subinfo::summarize(&String::from_utf8_lossy(&body)))
+    Ok(String::from_utf8_lossy(&body).into_owned())
+}
+
+#[tauri::command]
+pub fn subtitle_listen(on: bool) {
+    crate::subsync::listen(on);
+}
+
+#[tauri::command]
+pub async fn subtitle_sync(st: State<'_, AppState>, urls: Vec<String>) -> R<Value> {
+    let reference = crate::subsync::reference();
+    let heard = reference.covered_ms() as f64 / 1000.0;
+    let base = json!({
+        "heard": heard,
+        "need": crate::subsync::MIN_COVER_MS as f64 / 1000.0,
+        "cues": reference.cues.len(),
+        "listening": crate::subsync::listening(),
+    });
+    if urls.is_empty() || !reference.ready() {
+        return Ok(json!({ "state": base, "results": [] }));
+    }
+    let subs = futures::future::join_all(urls.iter().map(|u| sub_timings(&st.http, u))).await;
+    let results: Vec<Value> = urls
+        .into_iter()
+        .zip(subs)
+        .map(|(url, cues)| match cues {
+            Ok(cues) => {
+                let mut v = crate::subsync::judge(&reference, &cues);
+                v["url"] = json!(url);
+                v
+            }
+            Err(e) => json!({ "url": url, "error": e }),
+        })
+        .collect();
+    Ok(json!({ "state": base, "results": results }))
+}
+
+const SUB_TIMINGS_KEEP: usize = 20;
+static SUB_TIMINGS: std::sync::Mutex<Vec<(String, std::sync::Arc<Vec<(i64, i64)>>)>> = std::sync::Mutex::new(Vec::new());
+
+async fn sub_timings(http: &reqwest::Client, url: &str) -> R<std::sync::Arc<Vec<(i64, i64)>>> {
+    if let Some(hit) = SUB_TIMINGS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(u, _)| u == url) {
+        return Ok(hit.1.clone());
+    }
+    let cues = std::sync::Arc::new(crate::subinfo::timings(&fetch_subtitle(http, url).await?));
+    let mut cache = SUB_TIMINGS.lock().unwrap_or_else(|e| e.into_inner());
+    cache.retain(|(u, _)| u != url);
+    cache.push((url.to_string(), cues.clone()));
+    let over = cache.len().saturating_sub(SUB_TIMINGS_KEEP);
+    cache.drain(..over);
+    Ok(cues)
 }
 
 fn manifest_url(raw: &str) -> R<String> {

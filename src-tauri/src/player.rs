@@ -853,6 +853,7 @@ impl Player {
         done: impl FnOnce(Outcome) + Send + 'static,
     ) -> Result<(), String> {
         self.stop();
+        crate::subsync::reset();
         INTERRUPTED.store(false, Ordering::SeqCst);
         let old = self.ended.lock().unwrap().take();
         if let Some(old) = old {
@@ -974,7 +975,8 @@ unsafe fn tracks(lib: &Mpv, ctx: Handle) -> Vec<Value> {
                 "channels": p("demux-channel-count"),
                 "external": p("external").as_deref() == Some("yes"),
                 "file": p("external-filename"),
-                "selected": p("selected").as_deref() == Some("yes"),
+                "selected": p("selected").as_deref() == Some("yes") && p("main-selection").as_deref() != Some("1"),
+                "forced": p("forced").as_deref() == Some("yes"),
             })
         })
         .collect()
@@ -1182,6 +1184,13 @@ unsafe fn run(lib: &Mpv, ctx: Handle, start_ms: u64, wid: i64, crop_on: &FillFla
         }
         if let Some(d) = lib.prop_f64(ctx, "duration") {
             dur = d;
+        }
+        if loaded && crate::subsync::listening() {
+            let moving = !lib.prop_flag(ctx, "seeking") && !lib.prop_flag(ctx, "paused-for-cache");
+            let speed = lib.prop_f64(ctx, "sub-speed").filter(|s| *s > 0.0).unwrap_or(1.0);
+            let shift = lib.prop_f64(ctx, "secondary-sub-delay").unwrap_or(0.0);
+            let raw = lib.prop_f64(ctx, "time-pos").filter(|_| moving).map(|p| (p - shift) / speed);
+            crate::subsync::sample(raw, lib.prop_f64(ctx, "secondary-sub-start"), lib.prop_f64(ctx, "secondary-sub-end"));
         }
         let want = crop_on.on.load(Ordering::Relaxed);
         let geo = if loaded { Geo::read(lib, ctx) } else { None };

@@ -1898,7 +1898,12 @@ async function autoSub(session) {
   const list = await loadAddonSubs();
   if (pl.session !== session || !Array.isArray(list)) return;
   const fromAddon = (want.url && list.find((s) => s.url === want.url)) || list.find((s) => sameLang(s.lang, want.lang));
-  if (fromAddon) { if (!pl.added.has(fromAddon.url)) addAddonSub(fromAddon, true); return; }
+  if (fromAddon) {
+    if (!pl.added.has(fromAddon.url)) addAddonSub(fromAddon, true);
+    syncDelayFor(fromAddon.url);
+    setTimeout(() => autoSubSync(session), 1500);
+    return;
+  }
   if (inFile) quietSet("sid", inFile.id);
 }
 
@@ -2241,6 +2246,8 @@ function onPlayerState(s) {
     applyAudioLayout();
     applyUpscale();
     applyReadAhead();
+    pl.subSpeed = 1;
+    if (pl.syncOk == null && TAURI) call("subtitle_listen", { on: false }).then(() => { pl.syncOk = true; }, () => { pl.syncOk = false; });
     setTimeout(() => autoSub(session), 600);
     pl.reveal = { at: Date.now(), t0: s.time || 0 };
   }
@@ -2584,8 +2591,15 @@ function subMatch(s, info) {
   return { level, text: notes.join(" · ") };
 }
 
+function subMatchAll(url, s, info) {
+  const m = subMatch(s, info);
+  const sync = syncNote(url);
+  if (!sync) return m;
+  return { level: sync.level === "ok" ? "ok" : sync.level === "bad" ? "bad" : m.level === "bad" ? "bad" : "warn", text: [sync.text, m.level === "wait" ? "" : m.text].filter(Boolean).join(" · ") };
+}
+
 function matchNote(url, s) {
-  const m = subMatch(s, subInfo.get(url));
+  const m = subMatchAll(url, s, subInfo.get(url));
   const el = h("small", { class: `pl-match ${m.level || ""}`, "data-url": url, hidden: !m.text }, m.text);
   el._sub = s;
   return el;
@@ -2594,7 +2608,7 @@ function matchNote(url, s) {
 function paintSubMatch(url) {
   for (const el of $$(".pl-match", pl.ui?.menu || document)) {
     if (el.dataset.url !== url) continue;
-    const m = subMatch(el._sub, subInfo.get(url));
+    const m = subMatchAll(url, el._sub, subInfo.get(url));
     el.className = `pl-match ${m.level || ""}`;
     el.textContent = m.text;
     el.hidden = !m.text;
@@ -2632,8 +2646,11 @@ function subFileName(s) {
 
 const delayText = (v) => `${(Math.round((v || 0) * 10) / 10).toFixed(1)}s`;
 function nudgeDelay(step) {
+  syncStop();
+  pl.syncDelay = null;
   const next = Math.round(((pl.s.subDelay || 0) + step) * 10) / 10;
   pl.s.subDelay = next;
+  saveTiming(currentSubUrl(), next, pl.subSpeed || 1);
   if (pl.ui.delayVal) pl.ui.delayVal.textContent = delayText(next);
   call("player_command", { args: ["add", "sub-delay", String(step)] }).catch(() => setProp("sub-delay", next));
 }
@@ -2654,9 +2671,190 @@ function setSpeed(v) {
 }
 
 function chooseSub(t) {
-  if (!t) { rememberSub({ off: true }); pickSub("no"); return; }
+  if (!t) { rememberSub({ off: true }); pickSub("no"); syncDelayFor(null); return; }
   rememberSub(t.external ? { lang: t.lang, url: t.file || undefined } : { lang: t.lang, title: t.title });
   pickSub(t.id);
+  syncDelayFor(t.external ? t.file : null);
+}
+
+const SYNC_MAX = 15;
+const SYNC_EVERY = 30000;
+const SYNC_POLL = 3000;
+const SYNC_PATIENCE = 300;
+const SYNC_MOVE = 0.1;
+const TIMING_KEEP = 300;
+const TEXT_SUBS = new Set(["subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text"]);
+const syncState = () => (pl.sync?.session === pl.session ? pl.sync : null);
+const syncResult = (url) => syncState()?.res?.get(url) || null;
+const syncGood = (r) => !!r && !r.error && r.sure && Number.isFinite(r.delay);
+
+function refTrack() {
+  const rank = (t) => (sameLang(t.lang, "en") ? 0 : 4) + (/sdh|\bcc\b|hearing/i.test(t.title || "") ? 1 : 0);
+  return pl.tracks
+    .filter((t) => t.type === "sub" && !t.external && !t.forced && !/forced/i.test(t.title || "") && TEXT_SUBS.has(String(t.codec || "").toLowerCase()))
+    .sort((a, b) => rank(a) - rank(b))[0] || null;
+}
+
+const currentSubUrl = () => pl.tracks.find((t) => t.type === "sub" && t.selected && t.external)?.file || null;
+const timingKey = (url) => (pl.ctx?.vid && url ? `${pl.ctx.vid}|${url}` : null);
+
+function savedTiming(url) {
+  const k = timingKey(url);
+  const v = k ? pref("subtiming", {})?.[k] : null;
+  return v && Number.isFinite(v.d) ? v : null;
+}
+
+function saveTiming(url, d, r) {
+  const k = timingKey(url);
+  if (!k) return;
+  const kept = Object.entries(pref("subtiming", {}) || {}).filter(([x]) => x !== k).slice(-(TIMING_KEEP - 1));
+  setPref("subtiming", Object.fromEntries([...kept, [k, { d: Math.round(d * 1000) / 1000, r: r || 1, at: Date.now() }]]));
+}
+
+function applyTiming(d, r = 1) {
+  pl.s.subDelay = d;
+  pl.subSpeed = r;
+  setProp("sub-speed", String(r));
+  setProp("sub-delay", d.toFixed(3));
+  if (pl.ui.delayVal) pl.ui.delayVal.textContent = delayText(d);
+}
+
+function syncDelayFor(url) {
+  const st = syncState();
+  if (st?.follow && st.follow !== url) syncStop();
+  const r = url ? syncResult(url) : null;
+  const kept = url ? savedTiming(url) : null;
+  if (syncGood(r)) {
+    pl.syncDelay = pl.session;
+    applyTiming(r.delay, r.speed);
+  } else if (kept) {
+    pl.syncDelay = pl.session;
+    applyTiming(kept.d, kept.r);
+  } else if (pl.syncDelay === pl.session) {
+    pl.syncDelay = null;
+    applyTiming(0, 1);
+  }
+}
+
+function syncCandidates() {
+  const list = addonSubList();
+  const want = subLang ? list.filter((s) => sameLang(s.lang, subLang)) : [];
+  return (want.length ? want : list).slice(0, SYNC_MAX);
+}
+
+function syncRepaint() {
+  if (pl.menu !== "tracks") return;
+  const btn = $(".pl-sync", pl.ui.menu);
+  const st = syncState();
+  if (btn && st) btn.lastChild.textContent = syncLabel(st);
+  for (const el of $$(".pl-match", pl.ui.menu)) paintSubMatch(el.dataset.url);
+}
+
+function syncLabel(st) {
+  if (st?.running && st.heard != null && st.heard < st.need) return tr("sub.syncListen", { n: Math.floor(st.heard), need: st.need });
+  if (st?.running) return tr("sub.syncRun");
+  if (st?.follow) return tr("sub.syncOn");
+  return tr("sub.sync");
+}
+
+function refListen(track) {
+  if (track) {
+    quietSet("secondary-sub-visibility", "no");
+    quietSet("secondary-sid", track.id);
+  } else quietSet("secondary-sid", "no");
+  call("subtitle_listen", { on: !!track }).catch(() => {});
+}
+
+function syncStop() {
+  const st = syncState();
+  if (!st) return;
+  clearTimeout(st.timer);
+  st.follow = null;
+  st.running = false;
+  if (st.listening) { st.listening = false; refListen(null); }
+}
+
+function toggleSubSync() {
+  if (syncState()?.follow) {
+    syncStop();
+    setPref("subautosync", false);
+    toast(tr("sub.syncStopped"));
+    if (pl.menu === "tracks") renderMenu();
+    return;
+  }
+  setPref("subautosync", true);
+  runSubSync();
+}
+
+function autoSubSync(session) {
+  if (!pl.syncOk || !pref("subautosync", false) || pl.session !== session || syncState()?.running || syncState()?.follow || !refTrack()) return;
+  runSubSync();
+}
+
+async function runSubSync(follow = null, poll = false) {
+  const session = pl.session;
+  if (!pl.open) return;
+  const all = addonSubList();
+  const current = currentSubUrl();
+  const list = follow ? all.filter((s) => s.url === follow) : current && all.some((s) => s.url === current) ? all.filter((s) => s.url === current) : syncCandidates();
+  if (!list.length) return;
+  const prev = syncState();
+  if (prev?.running && !follow && !poll) return;
+  const ref = refTrack();
+  if (!ref) { if (!follow && !poll) toast(tr("sub.syncNoRef"), true); return; }
+  clearTimeout(prev?.timer);
+  pl.sync = prev || { session, res: new Map(), best: null, follow: null };
+  if (!pl.sync.listening) { pl.sync.listening = true; refListen(ref); }
+  if (!follow) pl.sync.running = true;
+  if (!follow && !poll && pl.menu === "tracks") renderMenu();
+  let again = follow ? SYNC_EVERY : 0;
+  try {
+    const out = await call("subtitle_sync", { urls: list.map((s) => s.url) });
+    if (pl.session !== session) return;
+    const st = out?.state || {};
+    pl.sync.heard = st.heard;
+    pl.sync.need = st.need;
+    if (!out?.results?.length) { again = follow ? SYNC_EVERY : SYNC_POLL; return; }
+    for (const r of out.results) pl.sync.res.set(r.url, r);
+    if (follow) {
+      const r = pl.sync.res.get(follow);
+      const moved = syncGood(r) && (Math.abs((pl.s.subDelay || 0) - r.delay) > SYNC_MOVE || Math.abs((pl.subSpeed || 1) - r.speed) > 1e-6);
+      if (moved && pl.syncDelay === pl.session) { applyTiming(r.delay, r.speed); saveTiming(follow, r.delay, r.speed); }
+      return;
+    }
+    const best = list.map((s) => ({ s, r: pl.sync.res.get(s.url) })).filter((x) => syncGood(x.r)).sort((a, b) => b.r.corr - a.r.corr)[0];
+    if (!best && (st.heard || 0) < SYNC_PATIENCE) { again = SYNC_POLL * 3; return; }
+    pl.sync.best = best?.s.url || null;
+    pl.sync.running = false;
+    if (best) {
+      if (currentSubUrl() !== best.s.url) chooseAddonSub(best.s);
+      pl.syncDelay = pl.session;
+      applyTiming(best.r.delay, best.r.speed);
+      saveTiming(best.s.url, best.r.delay, best.r.speed);
+      pl.sync.follow = best.s.url;
+      again = SYNC_EVERY;
+      toast(tr("sub.syncDone", { name: [langName(best.s.lang), subCredit(best.s.url) || subLabel(best.s) || best.s.addon].filter(Boolean).join(" · "), d: delayText(best.r.delay) }));
+    } else {
+      toast(tr("sub.syncNone"), true);
+      pl.sync.listening = false;
+      refListen(null);
+    }
+  } catch (e) {
+    if (pl.session === session) { toast(errText(e), true); syncStop(); again = 0; }
+  } finally {
+    if (pl.session === session && pl.sync) {
+      if (again) pl.sync.timer = setTimeout(() => { if (pl.session === session && (pl.sync.follow || pl.sync.running)) runSubSync(pl.sync.follow, true); }, again);
+      if (pl.menu === "tracks") { if (follow || (again && pl.sync.running)) syncRepaint(); else renderMenu(); }
+    }
+  }
+}
+
+function syncNote(url) {
+  const r = syncResult(url);
+  if (!r) return null;
+  if (r.error) return { level: "warn", text: tr("sub.syncFail") };
+  if (syncGood(r)) return { level: "ok", text: (syncState()?.best === url ? tr("sub.syncBest") + " · " : "") + tr("sub.syncShift", { d: delayText(r.delay) }) + (Math.abs((r.speed || 1) - 1) > 1e-6 ? " · " + tr("sub.syncFps") : "") + (syncState()?.follow === url ? " · " + tr("sub.syncFollow") : "") };
+  return { level: "bad", text: tr("sub.syncOff") };
 }
 
 function addonSubList() {
@@ -2668,9 +2866,12 @@ function addonSubList() {
 function chooseAddonSub(s) {
   rememberSub({ lang: s.lang, url: s.url });
   const track = pl.added.has(s.url) && pl.tracks.find((t) => t.type === "sub" && t.file === s.url);
-  if (track) { pickSub(track.id); return; }
+  if (track) { pickSub(track.id); syncDelayFor(s.url); return; }
   addAddonSub(s, false);
+  syncDelayFor(s.url);
   renderMenu();
+  const session = pl.session;
+  setTimeout(() => autoSubSync(session), 300);
 }
 
 function renderMenu() {
@@ -2796,7 +2997,11 @@ function fillMenu(box) {
       pl.ui.delayVal,
       h("button", { class: "pl-mini", tabindex: "-1", onclick: () => nudgeDelay(0.1) }, "+0.1s")),
     subStylePanel());
-  const addonCol = h("div", { class: "pl-col" }, h("h4", {}, tr("sub.fromAddons")));
+  const syncing = !!syncState()?.running;
+  const syncBtn = TAURI && pl.syncOk && Array.isArray(pl.subs) && pl.subs.length && pl.s.duration > 0 && refTrack()
+    ? h("button", { class: `pl-mini pl-sync ${syncing ? "busy" : ""} ${syncState()?.follow ? "on" : ""}`, tabindex: "-1", disabled: syncing || null, title: tr("sub.syncHint"), onclick: () => toggleSubSync() }, syncing ? h("i", { class: "spinner tiny" }) : null, h("span", {}, syncLabel(syncState())))
+    : null;
+  const addonCol = h("div", { class: "pl-col" }, h("h4", { class: "pl-col-head" }, h("span", {}, tr("sub.fromAddons")), syncBtn));
   if (pl.subs === "loading") addonCol.append(h("div", { class: "spinner small" }));
   else if (!pl.subs || !pl.subs.length) addonCol.append(h("p", { class: "pl-none" }, tr("sub.none")));
   else {
