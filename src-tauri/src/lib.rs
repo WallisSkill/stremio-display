@@ -83,6 +83,7 @@ pub fn run() {
             commands::play,
             commands::player_command,
             commands::player_set,
+            commands::player_stats,
             commands::player_upscale,
             commands::subtitle_sync,
             commands::subtitle_listen,

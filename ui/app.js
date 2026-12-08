@@ -2255,7 +2255,10 @@ function onPlayerState(s) {
   if (s.tracks) pl.tracks = s.tracks;
   if (s.chapters) pl.chapters = s.chapters;
   const wasLoaded = pl.s.loaded;
+  const wasBuffering = !!pl.s.buffering;
   pl.s = { ...pl.s, ...s };
+  if (pl.stalls?.session !== pl.session) pl.stalls = { session: pl.session, n: 0 };
+  if (s.buffering && !wasBuffering && wasLoaded && !pl.s.paused) pl.stalls.n++;
   if (s.time != null) pl.timeAt = performance.now();
   if (Date.now() < pl.seekUntil && Math.abs((s.time || 0) - pl.seekTarget) < 1.5 && !s.buffering) pl.seekUntil = 0;
   if (s.loaded && !wasLoaded) {
@@ -3030,6 +3033,36 @@ function renderSources(box) {
   else requestAnimationFrame(() => list.querySelector(".pl-src.on")?.scrollIntoView({ block: "center" }));
 }
 
+function renderStats(box) {
+  box.className = "pl-menu narrow pl-stats";
+  const rows = h("div", { class: "pl-stats-rows" }, h("div", { class: "spinner small" }));
+  put(box, h("h4", {}, tr("pl.stats")), rows, h("p", { class: "pl-note" }, tr("pl.statsNote")));
+  const num = (v) => (v == null || v === "" ? null : Number(v));
+  const paint = (v) => {
+    const fps = num(v["estimated-vf-fps"]);
+    const hw = v["hwdec-current"];
+    const speed = num(v["cache-speed"]);
+    const ahead = num(v["demuxer-cache-duration"]);
+    const rate = num(v["video-bitrate"]);
+    const line = (label, value, bad) => h("div", { class: `pl-stat ${bad ? "bad" : ""}` }, h("span", {}, label), h("b", {}, value ?? "—"));
+    put(rows,
+      line(tr("pl.statDecoder"), !hw || hw === "no" ? tr("pl.statSoftware") : `${tr("pl.statHardware")} (${hw})`, !hw || hw === "no"),
+      line(tr("pl.statVideo"), [v["video-codec"]?.split(" ")[0], v.width && v.height ? `${v.width}×${v.height}` : "", fps ? `${fps.toFixed(1)} fps` : "", v["video-params/pixelformat"]].filter(Boolean).join(" · ")),
+      line(tr("pl.statDrops"), `${num(v["frame-drop-count"]) || 0} / ${num(v["decoder-frame-drop-count"]) || 0} / ${num(v["vo-delayed-frame-count"]) || 0}`, (num(v["frame-drop-count"]) || 0) + (num(v["decoder-frame-drop-count"]) || 0) > 10),
+      line(tr("pl.statAhead"), ahead == null ? null : `${ahead.toFixed(1)} s`, ahead != null && ahead < 5),
+      line(tr("pl.statSpeed"), speed == null ? null : `${(speed / 1e6).toFixed(2)} MB/s${rate ? ` · ${tr("pl.statNeeds", { v: (rate / 8e6).toFixed(2) })}` : ""}`, speed != null && rate && ahead != null && ahead < 30 && speed * 8 < rate * 1.2),
+      line(tr("pl.statStalls"), String(pl.stalls?.session === pl.session ? pl.stalls.n : 0), (pl.stalls?.session === pl.session ? pl.stalls.n : 0) > 0),
+      line(tr("pl.statOutput"), [v["current-vo"], v["file-format"]].filter(Boolean).join(" · ")));
+  };
+  const tick = () => {
+    if (pl.menu !== "stats" || !pl.open) { clearInterval(pl.statsTimer); pl.statsTimer = null; return; }
+    call("player_stats").then(paint, (e) => put(rows, h("p", { class: "pl-none" }, errText(e))));
+  };
+  clearInterval(pl.statsTimer);
+  pl.statsTimer = setInterval(tick, 1000);
+  tick();
+}
+
 function fillMenu(box) {
   if (pl.menu === "episodes") { renderEpisodes(box); return; }
   if (pl.menu === "sources" && roomGuest()) { toggleMenu(null); return; }
@@ -3053,9 +3086,11 @@ function fillMenu(box) {
       ui.speed.hidden ? null : item("speed", `${tr("pl.speed")} (${ui.speedVal.textContent})`, () => toggleMenu("speed")),
       item("people", tr("nav.togetherShort"), leave(roomMenu), members ? tr("room.badgeHost", { code: room.code, n: members }) : ""),
       ui.src.hidden ? null : item("source", tr("pl.src"), () => toggleMenu("sources")),
-      castOk() ? item("cast", tr("cast.button"), leave(castPick)) : null);
+      castOk() ? item("cast", tr("cast.button"), leave(castPick)) : null,
+      TAURI ? item("info", tr("pl.stats"), () => toggleMenu("stats")) : null);
     return;
   }
+  if (pl.menu === "stats") { renderStats(box); return; }
   if (pl.menu === "speed") {
     const cur = pl.s.speed || 1;
     box.className = "pl-menu narrow";
@@ -4990,6 +5025,7 @@ function playerKey(e) {
   if (k === "c" || k === "C") { toggleMenu("tracks"); return handled(); }
   if ((k === "e" || k === "E") && !pl.ui.eps.hidden) { toggleMenu("episodes"); return handled(); }
   if (k === "s" || k === "S") { toggleMenu("sources"); return handled(); }
+  if ((k === "d" || k === "D") && TAURI) { toggleMenu("stats"); return handled(); }
   if (k === "w" || k === "W") { roomMenu(); return handled(); }
   if (k === "Escape") {
     if (pl.menu) toggleMenu(null);

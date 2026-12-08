@@ -629,6 +629,11 @@ pub async fn player_command(app: AppHandle, args: Vec<String>) -> R<()> {
 }
 
 #[tauri::command]
+pub async fn player_stats(app: AppHandle) -> R<Value> {
+    off_main(app, move |st| st.player.stats()).await
+}
+
+#[tauri::command]
 pub async fn player_set(app: AppHandle, name: String, value: String) -> R<()> {
     off_main(app, move |st| st.player.set(&name, &value)).await
 }

@@ -404,6 +404,24 @@ const PLATFORM_OPTIONS: &[(&str, &str)] = &[
     ("demuxer-max-back-bytes", "24MiB"),
 ];
 
+const STATS: &[&str] = &[
+    "hwdec-current",
+    "current-vo",
+    "video-codec",
+    "width",
+    "height",
+    "container-fps",
+    "estimated-vf-fps",
+    "frame-drop-count",
+    "decoder-frame-drop-count",
+    "vo-delayed-frame-count",
+    "demuxer-cache-duration",
+    "cache-speed",
+    "file-format",
+    "video-params/pixelformat",
+    "video-bitrate",
+];
+
 pub struct Request {
     pub url: String,
     pub title: String,
@@ -636,6 +654,20 @@ impl Player {
         let live = self.live.lock().unwrap();
         let live = live.as_ref().ok_or_else(|| crate::util::msg("err.playerIdle"))?;
         checked(lib, f(lib, live.ctx as Handle))
+    }
+
+    pub fn stats(&self) -> Result<Value, String> {
+        let lib = mpv()?;
+        let live = self.live.lock().unwrap();
+        let live = live.as_ref().ok_or_else(|| crate::util::msg("err.playerIdle"))?;
+        let ctx = live.ctx as Handle;
+        let mut out = serde_json::Map::new();
+        for name in STATS {
+            if let Some(v) = unsafe { lib.prop(ctx, name) } {
+                out.insert((*name).to_string(), Value::String(v));
+            }
+        }
+        Ok(Value::Object(out))
     }
 
     pub fn command(&self, args: &[String]) -> Result<(), String> {
