@@ -330,6 +330,7 @@ export default {
   "pl.iosNativeNote": "字幕使用 iPhone 样式",
   "pl.speedTitle": "播放速度",
   "pl.stats": "播放信息",
+  "pl.live": "直播",
   "pl.statsNote": "每秒更新。丢帧：显示 / 解码 / 延迟。",
   "pl.statDecoder": "解码",
   "pl.statSoftware": "CPU（软件）",

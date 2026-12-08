@@ -525,6 +525,13 @@ body.ext-video #player::before { content: "Video đang phát trong cửa sổ mp
 .pl-fill { background: #fff; }
 .pl-knob { position: absolute; top: 50%; width: 15px; height: 15px; margin: -7.5px 0 0 -7.5px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.5); transform: scale(0); transition: transform 160ms var(--ease); pointer-events: none; }
 .pl-seek:hover .pl-knob, .pl-seek.dragging .pl-knob { transform: scale(1); }
+.pl-seek.live { cursor: default; pointer-events: none; }
+.pl-seek.live .pl-track { background: #e50914; }
+.pl-seek.live .pl-fill, .pl-seek.live .pl-buf, .pl-seek.live .pl-hover, .pl-seek.live .pl-knob, .pl-seek.live .pl-tip { display: none; }
+.pl-time.live { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px 3px 8px; border-radius: 6px; background: #e50914; color: #fff; font-size: 13px; font-weight: 800; letter-spacing: 0.08em; }
+.pl-time.live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: live-dot 1.4s ease-in-out infinite; }
+@keyframes live-dot { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .pl-time.live::before { animation: none; } }
 .pl-tip { position: absolute; bottom: 26px; transform: translateX(-50%); padding: 5px 9px; border-radius: 8px; background: rgba(20,20,24,0.9); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0; pointer-events: none; transition: opacity 120ms; white-space: nowrap; }
 .pl-seek:hover .pl-tip, .pl-seek.dragging .pl-tip { opacity: 1; }
 .pl-tip { text-align: center; }

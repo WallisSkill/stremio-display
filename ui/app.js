@@ -1393,6 +1393,8 @@ function buildPlayer() {
   const top = h("div", { class: "pl-top" }, h("div", { class: "pl-lead" }, iconBtn("left", tr("pl.back"), () => closePlayer()), h("div", { class: "pl-titles" }, ui.title)), ui.sub, h("div", { class: "pl-status" }, ...(TOUCH ? [ui.mini, ui.more] : []), ui.clock, ui.batt));
   const back10 = iconBtn("back10", tr("pl.back10"), () => seekBy(-10));
   const fwd10 = iconBtn("fwd10", tr("pl.fwd10"), () => seekBy(10));
+  ui.back10 = back10;
+  ui.fwd10 = fwd10;
   const seekRow = h("div", { class: "pl-seekrow" }, ui.seek, ui.time);
   let center = null;
   let bottom;
@@ -1523,7 +1525,7 @@ function buildPlayer() {
       holdAt = { id: e.pointerId, x: e.clientX, y: e.clientY };
       holdTimer = setTimeout(holdStart, 450);
     }
-    const seekable = !pl.locked && !!pl.s.loaded && pl.s.duration > 0;
+    const seekable = !pl.locked && !!pl.s.loaded && pl.s.duration > 0 && !isTvCtx();
     const edge = e.clientX < 24 || e.clientX > window.innerWidth - 24 || e.clientY < 48 || e.clientY > window.innerHeight - 48;
     const side = e.clientX < window.innerWidth / 2 ? "light" : "vol";
     const vertical = TOUCH && !edge && !(side === "vol" && !TAURI && /iPhone|iPad|iPod/i.test(navigator.userAgent));
@@ -1636,7 +1638,7 @@ function buildPlayer() {
     if (pl.drag != null) { pl.drag = f; paintTime(); }
   });
   ui.seek.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || !(pl.s.duration > 0)) return;
+    if (e.button !== 0 || !(pl.s.duration > 0) || isTvCtx()) return;
     e.stopPropagation();
     ui.seek.setPointerCapture(e.pointerId);
     ui.seek.classList.add("dragging");
@@ -2087,7 +2089,7 @@ function seekTo(t) {
 }
 
 function seekBy(dt) {
-  if (!pl.s.loaded || roomLocked()) return;
+  if (!pl.s.loaded || roomLocked() || isTvCtx()) return;
   flash(dt < 0 ? "back10" : "fwd10");
   seekTo(curTime() + dt);
   wake();
@@ -2191,6 +2193,14 @@ function nativeFullscreen() {
 
 function paintTime() {
   const ui = pl.ui;
+  const live = isTvCtx();
+  ui.seek.classList.toggle("live", live);
+  ui.time.classList.toggle("live", live);
+  if (live) {
+    ui.seek.classList.remove("off");
+    ui.time.textContent = tr("pl.live");
+    return;
+  }
   const d = pl.s.duration || 0;
   const t = curTime();
   const f = d > 0 ? Math.min(1, t / d) : 0;
@@ -2221,7 +2231,9 @@ function paintState() {
   ui.next.hidden = !nx && (guest || !tvNeighbour(1));
   ui.eps.hidden = guest || !((pl.ctx?.m?.videos || []).length > 1);
   ui.src.hidden = guest;
-  ui.speed.hidden = guest;
+  ui.speed.hidden = guest || isTvCtx();
+  ui.back10.hidden = isTvCtx();
+  ui.fwd10.hidden = isTvCtx();
   const left = (s.duration || 0) - (s.time || 0);
   const seg = s.loaded && !guest ? skipSegment() : null;
   const showUp = !!nx && s.loaded && s.duration > 300 && left > 0 && (left <= 90 || seg?.kind === "outro");

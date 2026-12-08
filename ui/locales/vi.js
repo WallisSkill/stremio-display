@@ -330,6 +330,7 @@ export default {
   "pl.iosNativeNote": "phụ đề theo kiểu iPhone",
   "pl.speedTitle": "Tốc độ phát",
   "pl.stats": "Thông số phát",
+  "pl.live": "LIVE",
   "pl.statsNote": "Cập nhật mỗi giây. Khung hình rớt: trình chiếu / giải mã / trễ.",
   "pl.statDecoder": "Giải mã",
   "pl.statSoftware": "CPU (phần mềm)",

@@ -330,6 +330,7 @@ export default {
   "pl.iosNativeNote": "subtitles in iPhone style",
   "pl.speedTitle": "Playback speed",
   "pl.stats": "Playback stats",
+  "pl.live": "LIVE",
   "pl.statsNote": "Updates every second. Dropped frames: display / decoder / late.",
   "pl.statDecoder": "Decoder",
   "pl.statSoftware": "CPU (software)",
