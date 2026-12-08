@@ -7,6 +7,7 @@ mod commands;
 mod hotui;
 #[cfg(windows)]
 mod mini;
+mod mkvindex;
 mod player;
 mod server;
 mod state;

@@ -2248,6 +2248,7 @@ function onPlayerState(s) {
     applyReadAhead();
     pl.subSpeed = 1;
     if (pl.syncOk == null && TAURI) call("subtitle_listen", { on: false }).then(() => { pl.syncOk = true; }, () => { pl.syncOk = false; });
+    setTimeout(() => preListen(session), 900);
     setTimeout(() => autoSub(session), 600);
     pl.reveal = { at: Date.now(), t0: s.time || 0 };
   }
@@ -2686,6 +2687,7 @@ const TIMING_KEEP = 300;
 const TEXT_SUBS = new Set(["subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text"]);
 const syncState = () => (pl.sync?.session === pl.session ? pl.sync : null);
 const syncResult = (url) => syncState()?.res?.get(url) || null;
+const shiftNow = (r) => r.delay + (pl.s.time || 0) * ((r.speed || 1) - 1);
 const syncGood = (r) => !!r && !r.error && r.sure && Number.isFinite(r.delay);
 
 function refTrack() {
@@ -2751,7 +2753,7 @@ function syncRepaint() {
 }
 
 function syncLabel(st) {
-  if (st?.running && st.heard != null && st.heard < st.need) return tr("sub.syncListen", { n: Math.floor(st.heard), need: st.need });
+  if (st?.running && st.cues != null && st.cues < st.need) return tr("sub.syncListen", { n: st.cues, need: st.need });
   if (st?.running) return tr("sub.syncRun");
   if (st?.follow) return tr("sub.syncOn");
   return tr("sub.sync");
@@ -2771,7 +2773,22 @@ function syncStop() {
   clearTimeout(st.timer);
   st.follow = null;
   st.running = false;
-  if (st.listening) { st.listening = false; refListen(null); }
+}
+
+const syncSource = () => !!syncState()?.indexed || !!refTrack();
+
+function preListen(session) {
+  if (!pl.syncOk || !pl.open || pl.session !== session) return;
+  pl.sync = syncState() || { session, res: new Map(), best: null, follow: null };
+  call("subtitle_sync", { urls: [] }).then((out) => {
+    const st = syncState();
+    if (!st || pl.session !== session) return;
+    st.indexed = !!out?.state?.indexed;
+    const ref = st.indexed ? null : refTrack();
+    if (ref && !st.listening) { st.listening = true; refListen(ref); }
+    if (pl.menu === "tracks" && !st.running) renderMenu();
+    autoSubSync(session);
+  }, () => {});
 }
 
 function toggleSubSync() {
@@ -2787,7 +2804,7 @@ function toggleSubSync() {
 }
 
 function autoSubSync(session) {
-  if (!pl.syncOk || !pref("subautosync", false) || pl.session !== session || syncState()?.running || syncState()?.follow || !refTrack()) return;
+  if (!pl.syncOk || !pref("subautosync", true) || pl.session !== session || syncState()?.running || syncState()?.follow || !currentSubUrl() || !syncSource()) return;
   runSubSync();
 }
 
@@ -2800,11 +2817,11 @@ async function runSubSync(follow = null, poll = false) {
   if (!list.length) return;
   const prev = syncState();
   if (prev?.running && !follow && !poll) return;
-  const ref = refTrack();
-  if (!ref) { if (!follow && !poll) toast(tr("sub.syncNoRef"), true); return; }
+  const ref = prev?.indexed ? null : refTrack();
+  if (!prev?.indexed && !ref) { if (!follow && !poll) toast(tr("sub.syncNoRef"), true); return; }
   clearTimeout(prev?.timer);
   pl.sync = prev || { session, res: new Map(), best: null, follow: null };
-  if (!pl.sync.listening) { pl.sync.listening = true; refListen(ref); }
+  if (ref && !pl.sync.listening) { pl.sync.listening = true; refListen(ref); }
   if (!follow) pl.sync.running = true;
   if (!follow && !poll && pl.menu === "tracks") renderMenu();
   let again = follow ? SYNC_EVERY : 0;
@@ -2813,6 +2830,8 @@ async function runSubSync(follow = null, poll = false) {
     if (pl.session !== session) return;
     const st = out?.state || {};
     pl.sync.heard = st.heard;
+    pl.sync.cues = st.cues;
+    pl.sync.indexed = !!st.indexed;
     pl.sync.need = st.need;
     if (!out?.results?.length) { again = follow ? SYNC_EVERY : SYNC_POLL; return; }
     for (const r of out.results) pl.sync.res.set(r.url, r);
@@ -2823,7 +2842,7 @@ async function runSubSync(follow = null, poll = false) {
       return;
     }
     const best = list.map((s) => ({ s, r: pl.sync.res.get(s.url) })).filter((x) => syncGood(x.r)).sort((a, b) => b.r.corr - a.r.corr)[0];
-    if (!best && (st.heard || 0) < SYNC_PATIENCE) { again = SYNC_POLL * 3; return; }
+    if (!best && !st.indexed && (st.heard || 0) < SYNC_PATIENCE) { again = SYNC_POLL; return; }
     pl.sync.best = best?.s.url || null;
     pl.sync.running = false;
     if (best) {
@@ -2832,12 +2851,11 @@ async function runSubSync(follow = null, poll = false) {
       applyTiming(best.r.delay, best.r.speed);
       saveTiming(best.s.url, best.r.delay, best.r.speed);
       pl.sync.follow = best.s.url;
-      again = SYNC_EVERY;
-      toast(tr("sub.syncDone", { name: [langName(best.s.lang), subCredit(best.s.url) || subLabel(best.s) || best.s.addon].filter(Boolean).join(" · "), d: delayText(best.r.delay) }));
+      again = st.indexed ? 0 : SYNC_EVERY;
+      toast(tr("sub.syncDone", { name: [langName(best.s.lang), subCredit(best.s.url) || subLabel(best.s) || best.s.addon].filter(Boolean).join(" · "), d: delayText(shiftNow(best.r)) }));
     } else {
       toast(tr("sub.syncNone"), true);
-      pl.sync.listening = false;
-      refListen(null);
+      if (pl.sync.listening) { pl.sync.listening = false; refListen(null); }
     }
   } catch (e) {
     if (pl.session === session) { toast(errText(e), true); syncStop(); again = 0; }
@@ -2853,7 +2871,7 @@ function syncNote(url) {
   const r = syncResult(url);
   if (!r) return null;
   if (r.error) return { level: "warn", text: tr("sub.syncFail") };
-  if (syncGood(r)) return { level: "ok", text: (syncState()?.best === url ? tr("sub.syncBest") + " · " : "") + tr("sub.syncShift", { d: delayText(r.delay) }) + (Math.abs((r.speed || 1) - 1) > 1e-6 ? " · " + tr("sub.syncFps") : "") + (syncState()?.follow === url ? " · " + tr("sub.syncFollow") : "") };
+  if (syncGood(r)) return { level: "ok", text: (syncState()?.best === url ? tr("sub.syncBest") + " · " : "") + tr("sub.syncShift", { d: delayText(shiftNow(r)) }) + (Math.abs((r.speed || 1) - 1) > 1e-6 ? " · " + tr("sub.syncFps") : "") + (syncState()?.follow === url && !syncState()?.indexed ? " · " + tr("sub.syncFollow") : "") };
   return { level: "bad", text: tr("sub.syncOff") };
 }
 
@@ -2998,7 +3016,7 @@ function fillMenu(box) {
       h("button", { class: "pl-mini", tabindex: "-1", onclick: () => nudgeDelay(0.1) }, "+0.1s")),
     subStylePanel());
   const syncing = !!syncState()?.running;
-  const syncBtn = TAURI && pl.syncOk && Array.isArray(pl.subs) && pl.subs.length && pl.s.duration > 0 && refTrack()
+  const syncBtn = TAURI && pl.syncOk && Array.isArray(pl.subs) && pl.subs.length && pl.s.duration > 0 && syncSource()
     ? h("button", { class: `pl-mini pl-sync ${syncing ? "busy" : ""} ${syncState()?.follow ? "on" : ""}`, tabindex: "-1", disabled: syncing || null, title: tr("sub.syncHint"), onclick: () => toggleSubSync() }, syncing ? h("i", { class: "spinner tiny" }) : null, h("span", {}, syncLabel(syncState())))
     : null;
   const addonCol = h("div", { class: "pl-col" }, h("h4", { class: "pl-col-head" }, h("span", {}, tr("sub.fromAddons")), syncBtn));

@@ -2,14 +2,16 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-pub const MIN_COVER_MS: i64 = 60_000;
-pub const MIN_REF_CUES: usize = 12;
+pub const MIN_COVER_MS: i64 = 20_000;
+pub const MIN_REF_CUES: usize = 8;
+const FEW_CUES: usize = 12;
+const FEW_CUES_MARGIN: f64 = 0.35;
 const STEP_MS: i64 = 10;
 const MAX_SHIFT_MS: i64 = 30_000;
 const GAP_MS: i64 = 1_500;
 const PEAK_MS: i64 = 1_500;
 const MIN_MARGIN: f64 = 0.15;
-const MIN_CORR: f64 = 0.45;
+const MIN_CORR: f64 = 0.65;
 const RATIO_SPAN_MS: i64 = 600_000;
 const RATIO_GAIN: f64 = 0.02;
 const RATIOS: [f64; 7] = [
@@ -90,6 +92,15 @@ impl Reference {
     pub fn ready(&self) -> bool {
         self.covered_ms() >= MIN_COVER_MS && self.cues.len() >= MIN_REF_CUES
     }
+}
+
+pub fn whole(cues: &[(i64, i64)]) -> Reference {
+    let cues = merge(cues.iter().copied().filter(|(a, b)| b > a).collect());
+    let spans = match (cues.first(), cues.last()) {
+        (Some(f), Some(l)) => vec![(f.0, l.1)],
+        _ => vec![],
+    };
+    Reference { cues, spans }
 }
 
 pub fn reference() -> Reference {
@@ -273,7 +284,7 @@ pub fn judge(reference: &Reference, target: &[(i64, i64)]) -> Value {
             "delay": f.delay_ms / 1000.0,
             "corr": (f.corr * 1000.0).round() / 1000.0,
             "margin": (f.margin * 1000.0).round() / 1000.0,
-            "sure": f.margin >= MIN_MARGIN && f.corr >= MIN_CORR,
+            "sure": f.corr >= MIN_CORR && f.margin >= if reference.cues.len() < FEW_CUES { FEW_CUES_MARGIN } else { MIN_MARGIN },
         }),
         None => json!({ "sure": false }),
     }

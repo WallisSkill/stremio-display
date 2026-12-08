@@ -463,6 +463,10 @@ static THUMBS: Mutex<Vec<Thumbs>> = Mutex::new(Vec::new());
 static THUMB_SOURCE: Mutex<Option<(String, Vec<String>)>> = Mutex::new(None);
 static THUMB_ID: AtomicU64 = AtomicU64::new(0);
 
+pub fn film_source() -> Option<(String, Vec<String>)> {
+    THUMB_SOURCE.lock().ok()?.clone()
+}
+
 fn thumb_source(source: Option<(String, Vec<String>)>) {
     if let Ok(mut s) = THUMB_SOURCE.lock() {
         *s = source;
