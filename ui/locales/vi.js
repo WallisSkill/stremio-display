@@ -298,6 +298,7 @@ export default {
   "sub.style": "Kiểu phụ đề",
   "sub.size": "Cỡ chữ",
   "sub.pos": "Vị trí",
+  "sub.posRaised": "Vị trí (phụ đề WeTV, phim có chữ Trung)",
   "sub.bottom": "Sát mép dưới",
   "common.default": "Mặc định",
   "sub.font": "Kiểu chữ",

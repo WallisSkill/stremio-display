@@ -298,6 +298,7 @@ export default {
   "sub.style": "字幕样式",
   "sub.size": "字号",
   "sub.pos": "位置",
+  "sub.posRaised": "位置（WeTV 字幕，画面有中文字幕）",
   "sub.bottom": "贴底",
   "common.default": "默认",
   "sub.font": "字形",

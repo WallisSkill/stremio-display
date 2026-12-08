@@ -1684,6 +1684,20 @@ const SUB_DEFAULT = { scale: 1, height: SUB_BASE, color: "#FFFFFF", box: false, 
 const SUB_FONTS = [["Segoe UI Semibold", "Segoe"], ["Arial", "Arial"], ["Tahoma", "Tahoma"], ["Verdana", "Verdana"], ["Calibri", "Calibri"], ["Times New Roman", "Times"], ["Georgia", "Georgia"]];
 const SUB_COLORS = [["#FFFFFF", "sub.white"], ["#FFE14D", "sub.yellow"], ["#7FE3FF", "sub.cyan"]];
 const subPrefs = { ...SUB_DEFAULT };
+const SUB_RAISED = SUB_BASE + 9;
+const RAISED_SOURCES = new Set(["WeTV"]);
+function raisedSub() {
+  const url = currentSubUrl();
+  const s = url && Array.isArray(pl.subs) && pl.subs.find((x) => x.url === url);
+  return !!s && RAISED_SOURCES.has(subSource(s));
+}
+const subHeight = () => (pl.open && raisedSub() ? Number(pref("subhigh", SUB_RAISED)) : subPrefs.height);
+function followSubHeight() {
+  const raised = raisedSub();
+  if (raised === !!pl.subRaised) return;
+  pl.subRaised = raised;
+  applySubStyle(["height"]);
+}
 const subPlacement = (v) => (v <= SUB_BASE ? { pos: 100, margin: Math.round((v / SUB_BASE) * 60) } : { pos: 100 - (v - SUB_BASE), margin: 60 });
 const saveSubPrefs = () => setPref("sub", { ...subPrefs });
 const quietSet = (name, value) => call("player_set", { name, value: String(value) }).then(() => true, () => false);
@@ -1943,7 +1957,7 @@ async function applySubStyle(keys) {
   if (all) quietSet("sub-ass-override", "force");
   if (all || keys.includes("scale")) quietSet("sub-scale", subPrefs.scale.toFixed(2));
   if (all || keys.includes("height")) {
-    const p = subPlacement(subPrefs.height);
+    const p = subPlacement(subHeight());
     quietSet("sub-margin-y", p.margin);
     quietSet("sub-pos", p.pos);
   }
@@ -1971,6 +1985,8 @@ async function applySubStyle(keys) {
   }
 }
 
+const subPosText = (v) => (v === 0 ? tr("sub.bottom") : v === SUB_BASE ? tr("common.default") : v < SUB_BASE ? tr("sub.lower", { n: SUB_BASE - v }) : tr("sub.higher", { n: v - SUB_BASE }));
+
 function subSlider(label, min, max, step, value, show, onChange, page = false) {
   const out = h("b", {}, show(value));
   const input = h("input", { type: "range", min: String(min), max: String(max), step: String(step), value: String(value), tabindex: page ? null : "-1", class: `pl-range${page ? " focusable" : ""}`, "aria-label": label });
@@ -1990,7 +2006,9 @@ function subStylePanel({ page = false, redraw = renderMenu, changed = () => {} }
   return h("div", { class: `pl-substyle${page ? " page" : ""}` },
     page ? null : h("h4", {}, tr("sub.style")),
     subSlider(tr("sub.size"), 50, 250, 5, Math.round(subPrefs.scale * 100), (v) => `${v}%`, slide("scale", (v) => { subPrefs.scale = v / 100; }), page),
-    subSlider(tr("sub.pos"), 0, 100, 1, Math.round(subPrefs.height), (v) => (v === 0 ? tr("sub.bottom") : v === SUB_BASE ? tr("common.default") : v < SUB_BASE ? tr("sub.lower", { n: SUB_BASE - v }) : tr("sub.higher", { n: v - SUB_BASE })), slide("height", (v) => { subPrefs.height = v; }), page),
+    page || !raisedSub()
+      ? subSlider(tr("sub.pos"), 0, 100, 1, Math.round(subPrefs.height), subPosText, slide("height", (v) => { subPrefs.height = v; }), page)
+      : subSlider(tr("sub.posRaised"), 0, 100, 1, Math.round(subHeight()), subPosText, (v) => { setPref("subhigh", v); applySubStyle(["height"]); changed(); }),
     h("div", { class: "pl-choice wrap" }, h("span", {}, tr("sub.family")),
       SUB_FONTS.map(([font, label]) => h("button", mini(subPrefs.font === font, { style: `font-family:'${font}'`, onclick: () => set("font", font) }), label))),
     h("div", { class: "pl-choice" }, h("span", {}, tr("sub.font")),
@@ -2005,7 +2023,7 @@ function subStylePanel({ page = false, redraw = renderMenu, changed = () => {} }
     subSlider(tr("sub.outline"), 0, 6, 0.2, subPrefs.outline, (v) => (v === 0 ? tr("sub.noOutline") : v.toFixed(1)), slide("outline", (v) => { subPrefs.outline = v; }), page),
     subSlider(tr("sub.shadow"), 0, 4, 0.5, subPrefs.shadow, (v) => (v === 0 ? tr("sub.noShadow") : v.toFixed(1)), slide("shadow", (v) => { subPrefs.shadow = v; }), page),
     h("div", { class: "pl-choice" },
-      h("button", mini(false, { onclick: () => { Object.assign(subPrefs, SUB_DEFAULT); saveSubPrefs(); applySubStyle(); applySubStyle(["box"]); redraw(); } }), tr("common.reset"))),
+      h("button", mini(false, { onclick: () => { Object.assign(subPrefs, SUB_DEFAULT); saveSubPrefs(); setPref("subhigh", null); applySubStyle(); applySubStyle(["box"]); redraw(); } }), tr("common.reset"))),
     page ? null : h("p", { class: "pl-none" }, tr("sub.styleHint")));
 }
 
@@ -2302,6 +2320,7 @@ function onPlayerState(s) {
   followSegs();
   if (s.tracks && wasLoaded) autoSubSync(pl.session);
   checkSubHold();
+  followSubHeight();
   if (pl.reveal && frameShown()) revealVideo();
   srcTimeSave(false);
   if ((MINI_CLASS === "pip" || pl.miniAuto) && pl.miniOk && s.paused != null && !!s.paused !== pl.pipPaused) {

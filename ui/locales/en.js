@@ -298,6 +298,7 @@ export default {
   "sub.style": "Subtitle style",
   "sub.size": "Size",
   "sub.pos": "Position",
+  "sub.posRaised": "Position (WeTV subtitles, Chinese text on screen)",
   "sub.bottom": "At the bottom",
   "common.default": "Default",
   "sub.font": "Font style",
