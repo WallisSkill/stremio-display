@@ -350,6 +350,15 @@ fn peak(v: &[i32]) -> Option<(i64, i32, i32)> {
     Some((at as i64 * EDGE_STEP_MS - MAX_SHIFT_MS, best, rival))
 }
 
+fn standout(events: &[i64], edges: &[i64], d: i64) -> f64 {
+    let v = votes(events, edges);
+    let at = ((d + MAX_SHIFT_MS) / EDGE_STEP_MS).clamp(0, v.len() as i64 - 1) as usize;
+    let near = (PEAK_MS / EDGE_STEP_MS) as usize;
+    let here = v[at.saturating_sub(EDGE_SAME_MS as usize / EDGE_STEP_MS as usize)..=(at + EDGE_SAME_MS as usize / EDGE_STEP_MS as usize).min(v.len() - 1)].iter().copied().max().unwrap_or(0);
+    let rival = v.iter().enumerate().filter(|(i, _)| i.abs_diff(at) > near).map(|(_, &x)| x).max().unwrap_or(0);
+    (here - rival) as f64 / edges.len().max(1) as f64
+}
+
 fn refine(events: &[i64], edges: &[i64], d: i64) -> i64 {
     let v = votes(events, edges);
     let at = |d: i64| ((d + MAX_SHIFT_MS) / EDGE_STEP_MS).clamp(0, v.len() as i64 - 1) as usize;
@@ -459,7 +468,7 @@ fn fit_edges(events: &[i64], target: &[(i64, i64)], ratio: f64) -> Option<EdgeFi
         let weak = segs
             .iter()
             .enumerate()
-            .filter(|(_, s)| s.1 - s.0 < SEG_MIN_CUES || rate(s) < chance + SEG_MIN_GAIN)
+            .filter(|(_, s)| s.1 - s.0 < SEG_MIN_CUES || rate(s) < chance + SEG_MIN_GAIN || standout(events, &flat(&cues[s.0..s.1]), cands[s.2]) < EDGE_PEAK_GAIN)
             .min_by(|a, b| rate(a.1).total_cmp(&rate(b.1)));
         let Some((i, s)) = weak else { break };
         let score = |k: usize| hits[s.0..s.1].iter().map(|h| h[k] as u32).sum::<u32>();
