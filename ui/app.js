@@ -89,6 +89,7 @@ const ICON = {
   unlock: '<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 10.5V7.8a3.5 3.5 0 0 1 6.8-1.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   fill: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 10.5V9h2M17 13.5V15h-2M17 10.5V9h-2M7 13.5V15h2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   fit: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="7.5" y="9.5" width="9" height="5" rx="1" fill="currentColor"/></svg>',
+  crop: '<svg viewBox="0 0 24 24"><path d="M7 3v12a2 2 0 0 0 2 2h12M3 7h12a2 2 0 0 1 2 2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>',
   pip: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="12" y="11.5" width="6.5" height="5" rx="1" fill="currentColor"/></svg>',
   full: '<svg viewBox="0 0 24 24"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
@@ -1386,7 +1387,7 @@ function buildPlayer() {
   ui.menu = h("div", { class: "pl-menu", hidden: true });
   ui.menu.addEventListener("pointerdown", (e) => e.stopPropagation());
   ui.menu.addEventListener("click", (e) => e.stopPropagation());
-  ui.stretch = iconBtn(fillMode ? "fit" : "fill", fillMode ? tr("pl.fit") : tr("pl.fill"), () => setFill(!fillMode, true));
+  ui.stretch = iconBtn(FILL_ICON[nextFill()], tr(`pl.${nextFill()}`), () => setFill(nextFill(), true));
   ui.clock = h("span", { class: "pl-clock" });
   ui.batt = h("span", { class: "pl-batt", hidden: true });
   if (TOUCH) ui.lock = iconBtn("lock", tr("pl.lockScreen"), () => setLock(true));
@@ -1404,8 +1405,8 @@ function buildPlayer() {
       btn.append(h("span", { class: "pl-label" }, text));
     }
     ui.speed.classList.add("act");
-    ui.fillIcon = h("span", { html: ICON[fillMode ? "fit" : "fill"] });
-    ui.fillLabel = h("span", { class: "pl-label" }, fillMode ? tr("pl.fitShort") : tr("pl.fillShort"));
+    ui.fillIcon = h("span", { html: ICON[FILL_ICON[nextFill()]] });
+    ui.fillLabel = h("span", { class: "pl-label" }, tr(`pl.${nextFill()}Short`));
     ui.stretch.classList.add("act");
     put(ui.stretch, ui.fillIcon, ui.fillLabel);
     ui.unlock = h("button", { class: "pl-unlock", tabindex: "-1", onclick: (e) => { e.stopPropagation(); setLock(false); } }, h("span", { html: ICON.unlock }), h("span", {}, tr("pl.unlock")));
@@ -1515,8 +1516,8 @@ function buildPlayer() {
     const r = pinch.ratio;
     pinch = null;
     swipedAt = Date.now();
-    if (r > 1.15 && !fillMode) setFill(true, true);
-    else if (r < 0.87 && fillMode) setFill(false, true);
+    if (r > 1.15 && fillMode === "fit") setFill("fill", true);
+    else if (r < 0.87 && fillMode !== "fit") setFill("fit", true);
   });
   ui.hit.addEventListener("pointerdown", (e) => {
     if (e.pointerType === "mouse" || pinch || pl.menu) return;
@@ -1708,22 +1709,31 @@ function setLock(on) {
   } else wake();
 }
 
-let fillMode = TOUCH;
-function setFill(on, announce) {
-  fillMode = on;
-  setPref("fill", !!on);
-  const applied = pl.open ? applyFill(on, announce) : Promise.resolve(null);
+const FILL_MODES = ["fit", "zoom", "fill"];
+const FILL_ICON = { fit: "fit", zoom: "crop", fill: "fill" };
+const savedFill = () => {
+  const m = pref("fillmode", null);
+  return FILL_MODES.includes(m) ? m : pref("fill", TOUCH) ? "fill" : "fit";
+};
+const nextFill = () => FILL_MODES[(FILL_MODES.indexOf(fillMode) + 1) % FILL_MODES.length];
+let fillMode = TOUCH ? "fill" : "fit";
+function setFill(mode, announce) {
+  fillMode = FILL_MODES.includes(mode) ? mode : "fit";
+  setPref("fillmode", fillMode);
+  setPref("fill", fillMode === "fill");
+  const applied = pl.open ? applyFill(fillMode, announce) : Promise.resolve(null);
   if (pl.ui) {
-    pl.ui.stretch.title = on ? tr("pl.fit") : tr("pl.fill");
-    if (pl.ui.fillIcon) { pl.ui.fillIcon.innerHTML = ICON[on ? "fit" : "fill"]; pl.ui.fillLabel.textContent = on ? tr("pl.fitShort") : tr("pl.fillShort"); }
-    else pl.ui.stretch.innerHTML = ICON[on ? "fit" : "fill"];
+    const next = nextFill();
+    pl.ui.stretch.title = tr(`pl.${next}`);
+    if (pl.ui.fillIcon) { pl.ui.fillIcon.innerHTML = ICON[FILL_ICON[next]]; pl.ui.fillLabel.textContent = tr(`pl.${next}Short`); }
+    else pl.ui.stretch.innerHTML = ICON[FILL_ICON[next]];
   }
   if (!announce) return;
-  const label = on ? tr("pl.fillToast") : tr("pl.fitToast");
+  const label = tr(`pl.${fillMode}Toast`);
   if (!TAURI || !TOUCH || ANDROID) { toast(label); return; }
   applied.then((d) => toast(d ? `${label} · ${fillReport(d)}` : label));
 }
-const applyFill = (on, animate) => call("player_fill", { on, animate: !!animate }).catch(() => null);
+const applyFill = (mode, animate) => call("player_fill", { mode, on: mode === "fill", animate: !!animate }).catch(() => null);
 function fillReport(d) {
   const m = d.mpv || {};
   const l = d.layer || {};
@@ -1833,7 +1843,7 @@ function applyPrefs() {
   delete sub.pos;
   for (const k of Object.keys(subPrefs)) delete subPrefs[k];
   Object.assign(subPrefs, SUB_DEFAULT, sub);
-  fillMode = !!pref("fill", TOUCH);
+  fillMode = savedFill();
   subLang = String(pref("sublang", "vi"));
   const lang = pref("lang", null);
   if (lang && setLang(lang)) langChanged();
@@ -5100,7 +5110,7 @@ function playerKey(e) {
   if (k === "ArrowDown") { setVolume(Math.round((pl.s.volume ?? 100) - 5)); return handled(); }
   if (k === "f" || k === "F") { toggleFullscreen(); return handled(); }
   if ((k === "i" || k === "I") && pl.miniOk) { setMini(!pl.mini); return handled(); }
-  if (k === "z" || k === "Z") { setFill(!fillMode, true); return handled(); }
+  if (k === "z" || k === "Z") { setFill(nextFill(), true); return handled(); }
   if (k === "m" || k === "M") { cmd("cycle", "mute"); return handled(); }
   if (k === "n" || k === "N" || k === "MediaTrackNext") { playNext(false); return handled(); }
   if (isTvCtx() && (k === "ChannelUp" || k === "PageDown")) { zapChannel(1); return handled(); }

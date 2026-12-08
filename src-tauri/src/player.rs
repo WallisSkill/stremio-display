@@ -7,7 +7,7 @@ use std::ffi::{c_char, c_int, c_void, CStr, CString};
 #[cfg(windows)]
 use std::path::PathBuf;
 use std::ptr;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -641,7 +641,7 @@ impl Player {
         Self {
             live: Arc::new(Mutex::new(None)),
             generation: AtomicU64::new(0),
-            crop: Arc::new(FillFlags { on: AtomicBool::new(false), animate: AtomicBool::new(false) }),
+            crop: Arc::new(FillFlags { mode: AtomicU8::new(Mode::Fit as u8), animate: AtomicBool::new(false) }),
             starting: Mutex::new(()),
             switching: AtomicBool::new(false),
             hidden: AtomicBool::new(false),
@@ -766,9 +766,9 @@ impl Player {
         unsafe { lib.prop(live.ctx as Handle, "pause") }.as_deref() == Some("yes")
     }
 
-    pub fn set_fill(&self, on: bool, animate: bool) {
+    pub fn set_fill(&self, mode: Mode, animate: bool) {
         self.crop.animate.store(animate, Ordering::Relaxed);
-        self.crop.on.store(on, Ordering::Relaxed);
+        self.crop.mode.store(mode as u8, Ordering::Relaxed);
     }
 
     pub fn layout(&self) -> Value {
@@ -1057,8 +1057,35 @@ unsafe fn follow_surface(lib: &Mpv, ctx: Handle, seen: &mut (u64, i64)) {
 }
 
 pub struct FillFlags {
-    on: AtomicBool,
+    mode: AtomicU8,
     animate: AtomicBool,
+}
+
+impl FillFlags {
+    fn mode(&self) -> Mode {
+        match self.mode.load(Ordering::Relaxed) {
+            1 => Mode::Stretch,
+            2 => Mode::Zoom,
+            _ => Mode::Fit,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    Fit = 0,
+    Stretch = 1,
+    Zoom = 2,
+}
+
+impl Mode {
+    pub fn from_name(name: &str) -> Mode {
+        match name {
+            "fill" => Mode::Stretch,
+            "zoom" => Mode::Zoom,
+            _ => Mode::Fit,
+        }
+    }
 }
 
 const FILL_ANIM: Duration = Duration::from_millis(280);
@@ -1090,10 +1117,15 @@ impl Geo {
         fit(self.aspect * frac.0 / frac.1, self.w, self.h)
     }
 
-    fn target(&self, want: bool, frac: (f64, f64)) -> (f64, f64) {
+    fn target(&self, mode: Mode, frac: (f64, f64)) -> (f64, f64) {
         let c = self.size(frac);
-        if want {
-            return (self.w / c.0, self.h / c.1);
+        match mode {
+            Mode::Stretch => return (self.w / c.0, self.h / c.1),
+            Mode::Zoom => {
+                let s = (self.w / c.0).max(self.h / c.1);
+                return (s, s);
+            }
+            Mode::Fit => {}
         }
         let full = self.size((1.0, 1.0));
         (full.0 * frac.0 / c.0, full.1 * frac.1 / c.1)
@@ -1106,7 +1138,7 @@ impl Geo {
 }
 
 struct Fill {
-    want: bool,
+    want: Option<Mode>,
     scale: (f64, f64),
     sent: (f64, f64),
     target: (f64, f64),
@@ -1116,11 +1148,11 @@ struct Fill {
 
 impl Fill {
     fn new() -> Self {
-        Self { want: false, scale: (1.0, 1.0), sent: (1.0, 1.0), target: (1.0, 1.0), anim: None, scale_ok: true }
+        Self { want: Some(Mode::Fit), scale: (1.0, 1.0), sent: (1.0, 1.0), target: (1.0, 1.0), anim: None, scale_ok: true }
     }
 
-    fn settled(&self, want: bool) -> bool {
-        !self.scale_ok || (self.want == want && self.anim.is_none())
+    fn settled(&self, want: Mode) -> bool {
+        !self.scale_ok || (self.want == Some(want) && self.anim.is_none())
     }
 
     fn recrop(&mut self, geo: Option<Geo>, before: (f64, f64), after: (f64, f64)) {
@@ -1131,19 +1163,20 @@ impl Fill {
         }
     }
 
-    unsafe fn step(&mut self, lib: &Mpv, ctx: Handle, want: bool, animate: bool, geo: Option<Geo>, frac: (f64, f64)) -> bool {
+    unsafe fn step(&mut self, lib: &Mpv, ctx: Handle, want: Mode, animate: bool, geo: Option<Geo>, frac: (f64, f64)) -> bool {
         if !self.scale_ok {
-            if want != self.want {
-                self.want = want;
-                lib.set_property(ctx, "keepaspect", if want { "no" } else { "yes" });
+            if self.want != Some(want) {
+                self.want = Some(want);
+                lib.set_property(ctx, "keepaspect", if want == Mode::Stretch { "no" } else { "yes" });
+                lib.set_property(ctx, "panscan", if want == Mode::Zoom { "1" } else { "0" });
             }
             return false;
         }
         let Some(g) = geo else { return self.anim.is_some() };
         let target = g.target(want, frac);
         let now = Instant::now();
-        if want != self.want {
-            self.want = want;
+        if self.want != Some(want) {
+            self.want = Some(want);
             if animate {
                 self.anim = Some((now, self.scale));
             } else {
@@ -1176,7 +1209,7 @@ impl Fill {
                 lib.set_property(ctx, "video-scale-y", "1");
                 self.scale_ok = false;
                 self.anim = None;
-                self.want = !want;
+                self.want = None;
                 return self.step(lib, ctx, want, animate, geo, frac);
             }
             self.sent = self.scale;
@@ -1228,12 +1261,12 @@ unsafe fn run(lib: &Mpv, ctx: Handle, start_ms: u64, wid: i64, crop_on: &FillFla
             let raw = lib.prop_f64(ctx, "time-pos").filter(|_| moving).map(|p| (p - shift) / speed);
             crate::subsync::sample(raw, lib.prop_f64(ctx, "secondary-sub-start"), lib.prop_f64(ctx, "secondary-sub-end"));
         }
-        let want = crop_on.on.load(Ordering::Relaxed);
+        let want = crop_on.mode();
         let geo = if loaded { Geo::read(lib, ctx) } else { None };
         let frac = |c: &crate::autocrop::AutoCrop, vf: bool| if vf { (1.0, 1.0) } else { c.fraction() };
         let before = frac(&crop, crop_vf);
-        if !want {
-            if fill.settled(false) {
+        if want == Mode::Fit {
+            if fill.settled(Mode::Fit) {
                 if let Some(change) = crop.disable() {
                     lib.apply_crop(ctx, change);
                     crop_vf = false;
@@ -1252,7 +1285,7 @@ unsafe fn run(lib: &Mpv, ctx: Handle, start_ms: u64, wid: i64, crop_on: &FillFla
             }
         }
         let animating = fill.step(lib, ctx, want, crop_on.animate.load(Ordering::Relaxed), geo, frac(&crop, crop_vf));
-        wait = if animating { 0.016 } else if want && loaded && !crop.finished() { 0.05 } else { 0.2 };
+        wait = if animating { 0.016 } else if want != Mode::Fit && loaded && !crop.finished() { 0.05 } else { 0.2 };
         let mut stop = false;
         if !ev.is_null() {
             match (*ev).event_id {
@@ -1633,7 +1666,7 @@ mod pip {
 
 #[cfg(test)]
 mod fill_tests {
-    use super::Geo;
+    use super::{Geo, Mode};
 
     fn close(a: (f64, f64), b: (f64, f64)) -> bool {
         (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6
@@ -1644,8 +1677,21 @@ mod fill_tests {
         let g = Geo { w: 2340.0, h: 1080.0, aspect: 16.0 / 9.0 };
         for frac in [(1.0, 1.0), (1.0, 800.0 / 1080.0), (0.9, 0.8)] {
             let c = g.size(frac);
-            let t = g.target(true, frac);
+            let t = g.target(Mode::Stretch, frac);
             assert!(close((c.0 * t.0, c.1 * t.1), (2340.0, 1080.0)));
+        }
+    }
+
+    #[test]
+    fn zoom_covers_the_screen_without_distortion() {
+        let g = Geo { w: 1920.0, h: 1080.0, aspect: 16.0 / 9.0 };
+        for frac in [(1.0, 1.0), (1.0, 696.0 / 1080.0), (0.75, 1.0)] {
+            let c = g.size(frac);
+            let s = g.target(Mode::Zoom, frac);
+            assert!((s.0 - s.1).abs() < 1e-9);
+            let shown = (c.0 * s.0, c.1 * s.1);
+            assert!(shown.0 >= 1920.0 - 1e-6 && shown.1 >= 1080.0 - 1e-6);
+            assert!((shown.0 - 1920.0).abs() < 1e-6 || (shown.1 - 1080.0).abs() < 1e-6);
         }
     }
 
@@ -1653,9 +1699,9 @@ mod fill_tests {
     fn unfilled_crop_matches_the_plain_picture() {
         let g = Geo { w: 2340.0, h: 1080.0, aspect: 16.0 / 9.0 };
         let frac = (1.0, 800.0 / 1080.0);
-        let off = g.target(false, frac);
+        let off = g.target(Mode::Fit, frac);
         assert!(close(g.carry(off, frac, (1.0, 1.0)), (1.0, 1.0)));
-        assert!(close(g.target(false, (1.0, 1.0)), (1.0, 1.0)));
+        assert!(close(g.target(Mode::Fit, (1.0, 1.0)), (1.0, 1.0)));
     }
 
     #[test]

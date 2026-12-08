@@ -31,6 +31,8 @@ pub struct Frame<'a> {
 }
 
 const LIT: u8 = 40;
+const MIN_KEPT: f64 = 0.58;
+const MAX_ASPECT: f64 = 3.0;
 
 fn lit(px: &[u8]) -> bool {
     px[0].max(px[1]).max(px[2]) > LIT
@@ -79,7 +81,7 @@ fn plausible(r: Rect, fw: u32, fh: u32) -> bool {
         let trail = full - lead - len;
         lead.abs_diff(trail) as f64 <= full as f64 * 0.04
     };
-    kept_w >= 0.7 && kept_h >= 0.7 && (1.2..=2.8).contains(&aspect) && balanced(r.x, r.w, fw) && balanced(r.y, r.h, fh)
+    kept_w >= MIN_KEPT && kept_h >= MIN_KEPT && (1.2..=MAX_ASPECT).contains(&aspect) && balanced(r.x, r.w, fw) && balanced(r.y, r.h, fh)
 }
 
 pub enum Change {
@@ -208,6 +210,19 @@ mod tests {
         let d = frame(1920, 1080, inner);
         let f = Frame { w: 1920, h: 1080, stride: 1920 * 4, data: &d };
         assert_eq!(content(&f), Some(inner));
+        let mut a = AutoCrop::new();
+        assert!(a.observe(&f).is_none());
+        match a.observe(&f) {
+            Some(Change::Crop(r)) => assert_eq!(r, inner),
+            _ => panic!("expected crop"),
+        }
+    }
+
+    #[test]
+    fn finds_ultra_wide_letterbox() {
+        let inner = Rect { x: 0, y: 192, w: 1920, h: 696 };
+        let d = frame(1920, 1080, inner);
+        let f = Frame { w: 1920, h: 1080, stride: 1920 * 4, data: &d };
         let mut a = AutoCrop::new();
         assert!(a.observe(&f).is_none());
         match a.observe(&f) {

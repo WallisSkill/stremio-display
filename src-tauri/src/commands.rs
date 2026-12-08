@@ -668,18 +668,19 @@ pub async fn device_battery() -> R<Value> {
 }
 
 #[tauri::command]
-pub async fn player_fill(app: AppHandle, on: bool, animate: Option<bool>) -> R<Value> {
+pub async fn player_fill(app: AppHandle, mode: String, animate: Option<bool>) -> R<Value> {
+    let mode = crate::player::Mode::from_name(&mode);
     #[cfg(target_os = "ios")]
     let layer = {
         use tauri_plugin_wistv_video::VideoExt;
         let video = app.video();
-        let _ = video.gravity(on);
+        let _ = video.gravity(mode == crate::player::Mode::Stretch);
         video.layer_info().unwrap_or(Value::Null)
     };
     #[cfg(not(target_os = "ios"))]
     let layer = Value::Null;
     off_main(app, move |st| {
-        st.player.set_fill(on, animate.unwrap_or(false));
+        st.player.set_fill(mode, animate.unwrap_or(false));
         Ok(json!({ "mpv": st.player.layout(), "layer": layer }))
     })
     .await
