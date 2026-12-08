@@ -587,6 +587,7 @@ body.ext-video #player::before { content: "Video đang phát trong cửa sổ mp
 .pl-item .pl-credit, .pl-item .pl-label-note { color: var(--muted); }
 .pl-item .pl-match { font-weight: 600; }
 .pl-col-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pl-menu > .pl-col:last-child > .pl-col-head { padding-right: 38px; }
 .pl-col-head .pl-sync { display: inline-flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; white-space: nowrap; }
 .pl-col-head .pl-sync.busy { opacity: 0.75; }
 .pl-col-head .pl-sync.on { background: #fff; color: #000; }

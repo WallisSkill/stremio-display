@@ -1904,17 +1904,18 @@ function addAddonSub(s, quiet) {
 }
 
 async function autoSub(session) {
-  if (roomGuest() && room.tracks?.sub && room.tracks.vid === pl.ctx?.vid) return;
+  const done = () => releaseSubHold(session);
+  if (roomGuest() && room.tracks?.sub && room.tracks.vid === pl.ctx?.vid) return done();
   const pick = subPicks()[pl.ctx?.m?.id];
   const want = pick || (subLang ? { lang: subLang } : null);
-  if (!want || pl.session !== session) return;
-  if (want.off) { quietSet("sid", "no"); return; }
+  if (!want || pl.session !== session) return done();
+  if (want.off) { quietSet("sid", "no"); return done(); }
   const tracks = pl.tracks.filter((t) => t.type === "sub" && !t.external);
   const inFile = tracks.find((t) => sameLang(t.lang, want.lang) && (!want.title || t.title === want.title)) || tracks.find((t) => sameLang(t.lang, want.lang));
-  if (inFile && !want.url) { quietSet("sid", inFile.id); return; }
+  if (inFile && !want.url) { quietSet("sid", inFile.id); return done(); }
   const list = await loadAddonSubs();
-  if (pl.session !== session || !Array.isArray(list)) return;
-  const fromAddon = (want.url && list.find((s) => s.url === want.url)) || list.find((s) => sameLang(s.lang, want.lang));
+  if (pl.session !== session || !Array.isArray(list)) return done();
+  const fromAddon = (want.url && list.find((s) => s.url === want.url)) || addonSubList().find((s) => sameLang(s.lang, want.lang)) || list.find((s) => sameLang(s.lang, want.lang));
   if (fromAddon) {
     if (!pl.added.has(fromAddon.url)) addAddonSub(fromAddon, true);
     syncDelayFor(fromAddon.url);
@@ -1922,6 +1923,7 @@ async function autoSub(session) {
     return;
   }
   if (inFile) quietSet("sid", inFile.id);
+  done();
 }
 
 async function applySubStyle(keys) {
@@ -2269,6 +2271,7 @@ function onPlayerState(s) {
     applyReadAhead();
     pl.subSpeed = 1;
     if (pl.syncOk == null && TAURI) call("subtitle_listen", { on: false }).then(() => { pl.syncOk = true; }, () => { pl.syncOk = false; });
+    holdForSubs(session);
     setTimeout(() => preListen(session), 900);
     setTimeout(() => autoSub(session), 600);
     pl.reveal = { at: Date.now(), t0: s.time || 0 };
@@ -2276,6 +2279,7 @@ function onPlayerState(s) {
   watchStarved();
   followSegs();
   if (s.tracks && wasLoaded) autoSubSync(pl.session);
+  checkSubHold();
   if (pl.reveal && frameShown()) revealVideo();
   srcTimeSave(false);
   if ((MINI_CLASS === "pip" || pl.miniAuto) && pl.miniOk && s.paused != null && !!s.paused !== pl.pipPaused) {
@@ -2709,6 +2713,8 @@ const SYNC_POLL = 3000;
 const SYNC_PATIENCE = 300;
 const SYNC_MOVE = 0.1;
 const SEG_AHEAD = 15;
+const SUB_HOLD_MAX = 15000;
+const SUB_HOLD_GRACE = 1500;
 const SEG_HOLD = 0.6;
 const TIMING_KEEP = 300;
 const TEXT_SUBS = new Set(["subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text"]);
@@ -2839,17 +2845,57 @@ function syncStop() {
 const syncSource = () => !!syncState()?.indexed || !!refTrack();
 
 function preListen(session) {
-  if (!pl.syncOk || !pl.open || pl.session !== session) return;
+  if (!pl.syncOk || !pl.open || pl.session !== session) { if (pl.session === session) pl.preDone = session; return; }
   pl.sync = syncState() || { session, res: new Map(), best: null, follow: null };
   call("subtitle_sync", { urls: [] }).then((out) => {
     const st = syncState();
     if (!st || pl.session !== session) return;
     st.indexed = !!out?.state?.indexed;
+    pl.preDone = session;
     const ref = st.indexed ? null : refTrack();
     if (ref && !st.listening) { st.listening = true; refListen(ref); }
     if (pl.menu === "tracks" && !st.running) renderMenu();
     autoSubSync(session);
-  }, () => {});
+  }, () => { if (pl.session === session) pl.preDone = session; });
+}
+
+function subHoldWanted() {
+  if (!TAURI || inRoom()) return false;
+  const pick = subPicks()[pl.ctx?.m?.id];
+  const want = pick || (subLang ? { lang: subLang } : null);
+  if (!want || want.off) return false;
+  if (want.url) return true;
+  return !pl.tracks.some((t) => t.type === "sub" && !t.external && sameLang(t.lang, want.lang));
+}
+
+function holdForSubs(session) {
+  if (!subHoldWanted()) return;
+  pl.subHold = { session, at: Date.now(), ours: !pl.s.paused };
+  if (pl.subHold.ours) quietSet("pause", "yes");
+  toast(tr("sub.holdLoading"));
+}
+
+function releaseSubHold(session) {
+  const hold = pl.subHold;
+  if (!hold || hold.session !== session) return;
+  pl.subHold = null;
+  const t = $("#toast");
+  if (t && !t.hidden && t.textContent === tr("sub.holdLoading")) t.hidden = true;
+  if (hold.ours && pl.open && pl.session === session) quietSet("pause", "no");
+}
+
+function checkSubHold() {
+  const hold = pl.subHold;
+  if (!hold) return;
+  if (hold.session !== pl.session) { pl.subHold = null; return; }
+  const waited = Date.now() - hold.at;
+  if (waited > SUB_HOLD_GRACE && pl.s.paused === false) { pl.subHold = null; return; }
+  if (waited > SUB_HOLD_MAX) { releaseSubHold(hold.session); return; }
+  const cur = currentSubUrl();
+  if (!cur || pl.preDone !== hold.session) return;
+  const st = syncState();
+  const syncing = !!st?.indexed && pl.syncOk && pref("subautosync", true) && (!!st.running || pl.autoSynced !== `${hold.session}|${cur}`);
+  if (!syncing) releaseSubHold(hold.session);
 }
 
 function toggleSubSync() {
@@ -2938,10 +2984,20 @@ function syncNote(url) {
   return { level: "bad", text: tr("sub.syncOff") };
 }
 
+function subRank(s) {
+  const r = syncResult(s.url);
+  if (r && !r.error && r.sure) return 5 + (r.corr || 0);
+  if (r && !r.error && r.corr != null) return 0;
+  const m = subMatch(s, subInfo.get(s.url));
+  return m.level === "ok" ? 3 : m.level === "warn" ? 1 : m.level === "bad" ? 0.5 : 2;
+}
+
 function addonSubList() {
   if (!Array.isArray(pl.subs)) return [];
   const seen = new Set();
-  return pl.subs.filter((s) => !seen.has(s.url) && seen.add(s.url)).sort((a, b) => langRank(a.lang) - langRank(b.lang) || String(a.lang).localeCompare(String(b.lang))).slice(0, 60);
+  const rank = new Map();
+  const of = (s) => rank.get(s.url) ?? rank.set(s.url, subRank(s)).get(s.url);
+  return pl.subs.filter((s) => !seen.has(s.url) && seen.add(s.url)).sort((a, b) => langRank(a.lang) - langRank(b.lang) || String(langName(a.lang) || a.lang).localeCompare(String(langName(b.lang) || b.lang)) || of(b) - of(a)).slice(0, 60);
 }
 
 function chooseAddonSub(s) {

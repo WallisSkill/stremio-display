@@ -355,6 +355,7 @@ export default {
   "sub.syncBest": "Best",
   "sub.syncShift": "matches the film's subtitles, offset {d}",
   "sub.syncParts": "delay follows {n} parts of the film",
+  "sub.holdLoading": "Loading subtitles, the film starts as soon as they are ready…",
   "sub.syncOff": "Does not match the film's subtitles",
   "sub.syncNoRef": "This film has no built-in text subtitles to sync against",
   "sub.syncFps": "frame rate corrected",

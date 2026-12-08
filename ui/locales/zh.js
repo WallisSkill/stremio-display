@@ -355,6 +355,7 @@ export default {
   "sub.syncBest": "最佳",
   "sub.syncShift": "与影片自带字幕吻合，偏移 {d}",
   "sub.syncParts": "延迟随影片 {n} 个片段自动调整",
+  "sub.holdLoading": "正在加载字幕，加载完成后立即播放…",
   "sub.syncOff": "与影片自带字幕不吻合",
   "sub.syncNoRef": "此影片没有可作基准的自带文字字幕",
   "sub.syncFps": "已校正帧率",
