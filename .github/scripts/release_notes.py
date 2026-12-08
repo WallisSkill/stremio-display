@@ -25,6 +25,7 @@ INTRO = {
 }
 KEEP = 15
 FIRST = 12
+TRAILER = re.compile(r"^Changelog-vi:[ \t]*(\S.*?)\s*$", re.M)
 
 
 def run(*args):
@@ -46,6 +47,28 @@ def history():
     return data if isinstance(data, list) else []
 
 
+def vi_line(body):
+    found = TRAILER.findall(body or "")
+    return found[-1] if found else ""
+
+
+def vi_of(sha):
+    try:
+        return vi_line(run("git", "log", "-1", "--format=%B", sha))
+    except subprocess.CalledProcessError:
+        return ""
+
+
+def retell(past):
+    for h in past:
+        for c in h.get("changes") or []:
+            if isinstance(c, dict) and isinstance(c.get("commit"), str) and c["commit"]:
+                text = vi_of(c["commit"])
+                if text:
+                    c["text"] = text
+    return past
+
+
 def reachable(sha):
     try:
         run("git", "merge-base", "--is-ancestor", sha, "HEAD")
@@ -59,13 +82,13 @@ def changes(since):
         vi = json.load(f)
     spec = ["src-tauri", "plugins", "ui", f".github/workflows/{TAG}.yml"] + [f":(exclude){p}" for p in OTHER[TAG]]
     rng = [f"{since}..HEAD"] if since else ["-n", "200", "HEAD"]
-    raw = run("git", "log", "--no-merges", "--format=%H%x1f%s%x1f%(trailers:key=Changelog-vi,valueonly,separator=%x20)%x1e", *rng, "--", *spec)
+    raw = run("git", "log", "--no-merges", "--format=%H%x1f%s%x1f%B%x1e", *rng, "--", *spec)
     out = []
     for rec in raw.split("\x1e"):
         parts = rec.strip("\n").split("\x1f")
         if len(parts) < 3:
             continue
-        sha, subject, trailer = parts[0], parts[1], parts[2].strip()
+        sha, subject, trailer = parts[0], parts[1], vi_line(parts[2])
         m = re.match(r"^(\w+)(?:\(([^)]*)\))?!?:\s*(.+)$", subject)
         if not m or m.group(1) not in KINDS:
             continue
@@ -96,7 +119,7 @@ def markdown(items):
 
 
 def main():
-    past = [h for h in history() if isinstance(h, dict) and h.get("version") and h.get("version") != VERSION]
+    past = retell([h for h in history() if isinstance(h, dict) and h.get("version") and h.get("version") != VERSION])
     since = next((h["commit"] for h in past if h.get("commit") and reachable(h["commit"])), None)
     entry = {
         "version": VERSION,
