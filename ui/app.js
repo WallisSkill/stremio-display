@@ -1055,14 +1055,28 @@ async function openStreams(m, vid, label) {
     }
   };
   drawTools();
-  put(sheet, h("div", { class: "sheet-head" }, h("h2", {}, tr("src.pick")), h("p", {}, label || m.name), tools), body);
+  const filterRow = h("div", { class: "sheet-tools sheet-filter" });
+  put(sheet, h("div", { class: "sheet-head" }, h("h2", {}, tr("src.pick")), h("p", {}, label || m.name), tools, filterRow), body);
   sheet.hidden = false;
   $("#scrim").hidden = false;
   navSync();
 
   let slots = null;
+  let names = [];
   let shown = 0;
   const painted = [];
+  const counts = new Map();
+  const applyFilter = () => {
+    const found = names.filter((n) => counts.has(n));
+    const cur = sourceFilter("srcfilter", found);
+    const chip = (value, text) => h("button", { class: `pill focusable ${cur === value ? "on" : ""}`, onclick: () => {
+      setPref("srcfilter", value);
+      applyFilter();
+      $(".stream-group:not([hidden]) .stream", body)?.focus({ preventScroll: true });
+    } }, text);
+    put(filterRow, ...(found.length < 2 ? [] : [chip("", tr("common.all")), ...found.map((n) => chip(n, `${n} · ${counts.get(n)}`))]));
+    slots?.forEach((slot, i) => { slot.hidden = !!cur && names[i] !== cur; });
+  };
   const fill = (slot, g) => {
     put(slot, h("div", { class: "group-title" }, g.logo ? h("img", { src: g.logo, alt: "" }) : null, g.addon));
     for (const s of g.streams) {
@@ -1087,6 +1101,7 @@ async function openStreams(m, vid, label) {
     if (!slots) {
       slots = e.addons.map((a) => h("div", { class: "stream-group" },
         h("div", { class: "group-title" }, a.logo ? h("img", { src: a.logo, alt: "" }) : null, a.addon, h("span", { class: "group-wait" }, h("i", { class: "spinner tiny" }), tr("src.loading")))));
+      names = e.addons.map((a) => a.addon);
       put(body, ...slots);
     }
     e.slots.forEach((g, i) => {
@@ -1094,9 +1109,11 @@ async function openStreams(m, vid, label) {
       painted[i] = true;
       if (!g) { slots[i].remove(); return; }
       fill(slots[i], g);
+      counts.set(names[i], (counts.get(names[i]) || 0) + g.streams.length);
       shown++;
     });
-    if (shown && !body.contains(document.activeElement)) $(".stream", body)?.focus({ preventScroll: true });
+    applyFilter();
+    if (shown && !body.contains(document.activeElement)) $(".stream-group:not([hidden]) .stream", body)?.focus({ preventScroll: true });
     if (e.done && !shown) put(body, h("div", { class: "empty" }, tr("src.none")));
   });
 }
@@ -2965,6 +2982,23 @@ function switchSource(stream, addon) {
   startPlayback(c.m, c.vid, c.label, stream, at, addon);
 }
 
+const subSource = (s) => String(s.label || "").match(/^[^\s·]+?-([^\s·]+)/)?.[1] || s.addon || tr("common.unknown");
+
+function sourceFilter(key, names) {
+  const want = pref(key, "");
+  return names.includes(want) ? want : "";
+}
+
+function filterChips(key, counts) {
+  const names = [...counts.keys()];
+  if (names.length < 2) return null;
+  const cur = sourceFilter(key, names);
+  const chip = (value, label, n) => h("button", { class: `pl-mini ${cur === value ? "on" : ""}`, tabindex: "-1", onclick: () => { setPref(key, value); renderMenu(); } }, n == null ? label : `${label} · ${n}`);
+  return h("div", { class: "pl-seasons pl-filter" }, chip("", tr("common.all")), ...names.map((x) => chip(x, x, counts.get(x))));
+}
+
+const countBy = (items, keyOf) => items.reduce((m, x) => m.set(keyOf(x), (m.get(keyOf(x)) || 0) + 1), new Map());
+
 function renderSources(box) {
   const c = pl.ctx;
   box.className = "pl-menu episodes sources";
@@ -2973,7 +3007,10 @@ function renderSources(box) {
   if (!data || (data.pending && !data.groups?.length)) { put(box, head, h("div", { class: "spinner small" })); return; }
   if (data.error || !data.groups.length) { put(box, head, h("p", { class: "pl-none" }, data.error || tr("src.noneShort"))); return; }
   const list = h("div", { class: "pl-eps" });
+  const counts = new Map(data.groups.map((g) => [g.addon, g.streams.length]));
+  const only = sourceFilter("srcfilter", [...counts.keys()]);
   for (const g of data.groups) {
+    if (only && g.addon !== only) continue;
     list.append(h("div", { class: "pl-src-group" }, g.addon));
     for (const s of g.streams) {
       const q = quality(s);
@@ -2988,7 +3025,7 @@ function renderSources(box) {
   }
   if (data.pending) list.append(h("div", { class: "spinner small" }));
   const keep = box.querySelector(".pl-eps")?.scrollTop;
-  put(box, head, h("p", { class: "pl-note" }, tr("src.switchHint")), list);
+  put(box, head, h("p", { class: "pl-note" }, tr("src.switchHint")), filterChips("srcfilter", counts), list);
   if (keep != null) list.scrollTop = keep;
   else requestAnimationFrame(() => list.querySelector(".pl-src.on")?.scrollIntoView({ block: "center" }));
 }
@@ -3066,8 +3103,13 @@ function fillMenu(box) {
   if (pl.subs === "loading") addonCol.append(h("div", { class: "spinner small" }));
   else if (!pl.subs || !pl.subs.length) addonCol.append(h("p", { class: "pl-none" }, tr("sub.none")));
   else {
-    const list = addonSubList();
+    const all = addonSubList();
+    const counts = countBy(all, subSource);
+    const only = sourceFilter("subfilter", [...counts.keys()]);
+    const list = only ? all.filter((s) => subSource(s) === only) : all;
     list.forEach((s) => wantSubInfo(s.url));
+    const chips = filterChips("subfilter", counts);
+    if (chips) addonCol.append(chips);
     addonCol.append(...list.map((s) => {
       const done = pl.added.has(s.url);
       const credit = subCredit(s.url);
