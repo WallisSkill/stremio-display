@@ -2239,6 +2239,7 @@ function onPlayerState(s) {
   if (s.chapters) pl.chapters = s.chapters;
   const wasLoaded = pl.s.loaded;
   pl.s = { ...pl.s, ...s };
+  if (s.time != null) pl.timeAt = performance.now();
   if (Date.now() < pl.seekUntil && Math.abs((s.time || 0) - pl.seekTarget) < 1.5 && !s.buffering) pl.seekUntil = 0;
   if (s.loaded && !wasLoaded) {
     const session = pl.session;
@@ -2687,6 +2688,8 @@ const SYNC_EVERY = 30000;
 const SYNC_POLL = 3000;
 const SYNC_PATIENCE = 300;
 const SYNC_MOVE = 0.1;
+const SEG_AHEAD = 15;
+const SEG_HOLD = 0.6;
 const TIMING_KEEP = 300;
 const TEXT_SUBS = new Set(["subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text"]);
 const syncState = () => (pl.sync?.session === pl.session ? pl.sync : null);
@@ -2736,13 +2739,30 @@ function useTiming(url, d, r, segs) {
   applyTiming(pl.segs ? delayAt(segs, pl.s.time || 0) : d, r);
 }
 
-function followSegs() {
-  const segs = liveSegs();
-  if (!segs) return;
-  const d = delayAt(segs.list, pl.s.time || 0);
+const segClock = () => (pl.s.time || 0) + (pl.s.paused || !pl.timeAt ? 0 : ((performance.now() - pl.timeAt) / 1000) * (pl.s.speed || 1));
+
+function setSegDelay(d) {
   if (Math.abs((pl.s.subDelay || 0) - d) <= 0.05) return;
   applyTiming(d, pl.subSpeed || 1);
   syncRepaint();
+}
+
+function followSegs() {
+  clearTimeout(pl.segTimer);
+  const segs = liveSegs();
+  if (!segs) return;
+  let t = segClock();
+  if (segs.passed != null && t < segs.passed && t > segs.passed - SEG_HOLD) t = segs.passed;
+  setSegDelay(delayAt(segs.list, t));
+  if (pl.s.paused) return;
+  const next = segs.list.find(([at]) => at > t);
+  const wait = next ? (next[0] - t) / (pl.s.speed || 1) : Infinity;
+  if (wait > SEG_AHEAD) return;
+  pl.segTimer = setTimeout(() => {
+    if (liveSegs() !== segs || pl.s.paused) return;
+    segs.passed = next[0];
+    setSegDelay(next[1]);
+  }, wait * 1000);
 }
 
 function syncDelayFor(url) {

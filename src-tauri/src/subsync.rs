@@ -292,6 +292,10 @@ const SWITCH_COST: f64 = 6.0;
 const SEG_MIN_CUES: usize = 12;
 const SEG_MIN_GAIN: f64 = 0.08;
 const SEG_MERGE_MS: i64 = 400;
+const SWITCH_LOOK_CUES: usize = 12;
+const SWITCH_LOOK_MS: i64 = 60_000;
+const LOST_MS_PER_HIT: f64 = 500.0;
+const SEEN_JUMP_COST: f64 = 1.0;
 const EDGE_MIN_GAIN: f64 = 0.12;
 
 fn near(events: &[i64], t: i64) -> bool {
@@ -348,6 +352,77 @@ fn peak(v: &[i32]) -> Option<(i64, i32, i32)> {
     let near = (PEAK_MS / EDGE_STEP_MS) as usize;
     let rival = v.iter().enumerate().filter(|(i, _)| i.abs_diff(at) > near).map(|(_, &x)| x).max().unwrap_or(0);
     Some((at as i64 * EDGE_STEP_MS - MAX_SHIFT_MS, best, rival))
+}
+
+struct Switch {
+    at: i64,
+    lost: i64,
+    slack: i64,
+}
+
+fn switch_at(cues: &[(i64, i64)], first: usize, before: i64, after: i64) -> Switch {
+    let lo = cues[first - 1].1 + before;
+    let hi = cues[first].0 + after;
+    let (near, far) = (before.min(after), before.max(after));
+    let longest = cues.iter().map(|&(a, b)| b - a).max().unwrap_or(0);
+    let from = cues.partition_point(|&(a, _)| a < lo.min(hi) - far - longest);
+    let to = cues.partition_point(|&(a, _)| a <= lo.max(hi) - near);
+    let around = &cues[from..to.max(from)];
+    let lost = |t: i64| around.iter().map(|&(a, b)| (b.min(t - near) - a.max(t - far)).max(0)).sum::<i64>();
+    if hi <= lo {
+        let at = (lo + hi) / 2;
+        return Switch { at, lost: lost(at), slack: 0 };
+    }
+    let mut best = i64::MAX;
+    let mut run = (lo, lo);
+    let mut open: Option<i64> = None;
+    let mut longest = 0;
+    let mut t = lo;
+    while t <= hi {
+        let cost = lost(t);
+        if cost < best {
+            best = cost;
+            run = (t, t);
+            longest = 0;
+            open = Some(t);
+        } else if cost == best {
+            let from = *open.get_or_insert(t);
+            if t - from > longest {
+                longest = t - from;
+                run = (from, t);
+            }
+        } else {
+            open = None;
+        }
+        t += EDGE_STEP_MS;
+    }
+    Switch { at: (run.0 + run.1) / 2, lost: best, slack: run.1 - run.0 }
+}
+
+fn place_switches(events: &[i64], cues: &[(i64, i64)], parts: &mut [(usize, usize, i64)]) {
+    let score = |k: usize, d: i64| near(events, cues[k].0 + d) as i64 + near(events, cues[k].1 + d) as i64;
+    for n in 1..parts.len() {
+        let (a, b) = (parts[n - 1], parts[n]);
+        let from = (a.0 + 1).max(b.0.saturating_sub(SWITCH_LOOK_CUES));
+        let to = (b.1 - 1).min(b.0 + SWITCH_LOOK_CUES);
+        let anchor = cues[b.0].0;
+        let mut best: Option<(f64, i64, usize)> = None;
+        for f in from..=to {
+            if (cues[f].0 - anchor).abs() > SWITCH_LOOK_MS {
+                continue;
+            }
+            let moved: i64 = if f < b.0 { (f..b.0).map(|k| score(k, a.2) - score(k, b.2)).sum() } else { (b.0..f).map(|k| score(k, b.2) - score(k, a.2)).sum() };
+            let s = switch_at(cues, f, a.2, b.2);
+            let cost = moved as f64 + s.lost as f64 / LOST_MS_PER_HIT + if s.lost > 0 { SEEN_JUMP_COST } else { 0.0 };
+            if best.is_none_or(|(c, slack, _)| cost < c - 1e-9 || (cost < c + 1e-9 && s.slack > slack)) {
+                best = Some((cost, s.slack, f));
+            }
+        }
+        if let Some((_, _, f)) = best {
+            parts[n - 1].1 = f;
+            parts[n].0 = f;
+        }
+    }
 }
 
 fn standout(events: &[i64], edges: &[i64], d: i64) -> f64 {
@@ -485,12 +560,13 @@ fn fit_edges(events: &[i64], target: &[(i64, i64)], ratio: f64) -> Option<EdgeFi
             _ => parts.push((s.0, s.1, d)),
         }
     }
+    place_switches(events, &cues, &mut parts);
     let hit = parts.iter().map(|p| cues[p.0..p.1].iter().map(|&(a, b)| near(events, a + p.2) as u32 + near(events, b + p.2) as u32).sum::<u32>()).sum::<u32>() as f64 / all.len() as f64;
     let segments = parts
         .iter()
         .enumerate()
         .map(|(n, p)| {
-            let at = if n == 0 { 0 } else { (cues[p.0 - 1].1 + parts[n - 1].2 + cues[p.0].0 + p.2) / 2 };
+            let at = if n == 0 { 0 } else { switch_at(&cues, p.0, parts[n - 1].2, p.2).at };
             (at, p.2)
         })
         .collect();
@@ -590,17 +666,17 @@ mod tests {
 
     #[test]
     fn edges_follow_a_cut_that_shifts_partway() {
-        let film = cues(7, 900);
-        let cut = film[450].0 - 500;
-        let sub: Vec<_> = film.iter().map(|&(a, b)| if a < cut { (a - 1_200, b - 1_200) } else { (a - 4_000, b - 4_000) }).collect();
+        let sub = cues(7, 900);
+        let cut = (450..).find(|&i| sub[i].0 - sub[i - 1].1 >= 3_500).unwrap();
+        let film: Vec<_> = sub.iter().enumerate().map(|(i, &(a, b))| if i < cut { (a + 1_200, b + 1_200) } else { (a + 4_000, b + 4_000) }).collect();
         let v = judge_edges(&edge_events(&film), &sub);
         assert_eq!(v["sure"], true, "{v}");
         let segs = v["segments"].as_array().unwrap();
         assert_eq!(segs.len(), 2, "{v}");
         assert!((segs[0][1].as_f64().unwrap() - 1.2).abs() <= 0.04, "{v}");
         assert!((segs[1][1].as_f64().unwrap() - 4.0).abs() <= 0.04, "{v}");
-        let at = segs[1][0].as_f64().unwrap() * 1000.0;
-        assert!(at > film[449].1 as f64 && at < film[450].0 as f64 + 1.0, "{v}");
+        let at = (segs[1][0].as_f64().unwrap() * 1000.0).round() as i64;
+        assert!(at - 4_000 >= sub[cut - 1].1 && at - 1_200 <= sub[cut].0, "switch at {at} replays or skips text: {v}");
     }
 
     #[test]
