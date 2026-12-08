@@ -1684,7 +1684,7 @@ const SUB_DEFAULT = { scale: 1, height: SUB_BASE, color: "#FFFFFF", box: false, 
 const SUB_FONTS = [["Segoe UI Semibold", "Segoe"], ["Arial", "Arial"], ["Tahoma", "Tahoma"], ["Verdana", "Verdana"], ["Calibri", "Calibri"], ["Times New Roman", "Times"], ["Georgia", "Georgia"]];
 const SUB_COLORS = [["#FFFFFF", "sub.white"], ["#FFE14D", "sub.yellow"], ["#7FE3FF", "sub.cyan"]];
 const subPrefs = { ...SUB_DEFAULT };
-const SUB_RAISED = SUB_BASE + 9;
+const SUB_RAISED = SUB_BASE + 8;
 const RAISED_SOURCES = new Set(["WeTV"]);
 function raisedSub() {
   const url = currentSubUrl();
