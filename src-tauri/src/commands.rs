@@ -954,20 +954,22 @@ pub fn subtitle_listen(on: bool) {
 #[tauri::command]
 pub async fn subtitle_sync(st: State<'_, AppState>, urls: Vec<String>) -> R<Value> {
     let indexed = film_reference(&st.http).await;
-    let references: Vec<crate::subsync::Reference> = match &indexed {
-        Some(tracks) => tracks.iter().map(|c| crate::subsync::whole(c)).collect(),
-        None => vec![crate::subsync::reference()],
+    let heard_ref = crate::subsync::reference();
+    let (heard, cues, ready) = match &indexed {
+        Some(tracks) => {
+            let e = &tracks[0];
+            (e.last().zip(e.first()).map_or(0, |(l, f)| l - f) as f64 / 1000.0, e.len(), true)
+        }
+        None => (heard_ref.covered_ms() as f64 / 1000.0, heard_ref.cues.len(), heard_ref.ready()),
     };
-    let reference = &references[0];
-    let heard = reference.covered_ms() as f64 / 1000.0;
     let base = json!({
         "indexed": indexed.is_some(),
         "heard": heard,
         "need": crate::subsync::MIN_REF_CUES,
-        "cues": reference.cues.len(),
+        "cues": cues,
         "listening": crate::subsync::listening(),
     });
-    if urls.is_empty() || !reference.ready() {
+    if urls.is_empty() || !ready {
         return Ok(json!({ "state": base, "results": [] }));
     }
     let subs = futures::future::join_all(urls.iter().map(|u| sub_timings(&st.http, u))).await;
@@ -976,11 +978,14 @@ pub async fn subtitle_sync(st: State<'_, AppState>, urls: Vec<String>) -> R<Valu
             .zip(subs)
             .map(|(url, cues)| match cues {
                 Ok(cues) => {
-                    let mut v = references
-                        .iter()
-                        .map(|r| crate::subsync::judge(r, &cues))
-                        .max_by(|a, b| a["corr"].as_f64().unwrap_or(-1.0).total_cmp(&b["corr"].as_f64().unwrap_or(-1.0)))
-                        .unwrap_or_else(|| json!({ "sure": false }));
+                    let mut v = match &indexed {
+                        Some(tracks) => tracks
+                            .iter()
+                            .map(|e| crate::subsync::judge_edges(e, &cues))
+                            .max_by(|a, b| a["corr"].as_f64().unwrap_or(-1.0).total_cmp(&b["corr"].as_f64().unwrap_or(-1.0)))
+                            .unwrap_or_else(|| json!({ "sure": false })),
+                        None => crate::subsync::judge(&heard_ref, &cues),
+                    };
                     v["url"] = json!(url);
                     v
                 }
@@ -993,7 +998,7 @@ pub async fn subtitle_sync(st: State<'_, AppState>, urls: Vec<String>) -> R<Valu
     Ok(json!({ "state": base, "results": results }))
 }
 
-type FilmTracks = std::sync::Arc<Vec<Vec<(i64, i64)>>>;
+type FilmTracks = std::sync::Arc<Vec<Vec<i64>>>;
 type FilmIndex = Option<(String, Option<FilmTracks>)>;
 static FILM_INDEX: tokio::sync::Mutex<FilmIndex> = tokio::sync::Mutex::const_new(None);
 
@@ -1008,7 +1013,7 @@ async fn film_reference(http: &reqwest::Client) -> Option<FilmTracks> {
     let found = crate::mkvindex::subtitle_tracks(http, &url, &headers)
         .await
         .ok()
-        .map(|tracks| crate::mkvindex::reference_tracks(&tracks))
+        .map(|tracks| crate::mkvindex::reference_edges(&tracks))
         .filter(|refs| !refs.is_empty())
         .map(std::sync::Arc::new);
     *slot = Some((url, found.clone()));

@@ -342,6 +342,7 @@ export default {
   "sub.syncHint": "将插件字幕与影片自带字幕对齐，通常在打开影片时即完成，并设置延迟和速度；再按一次关闭",
   "sub.syncBest": "最佳",
   "sub.syncShift": "与影片自带字幕吻合，偏移 {d}",
+  "sub.syncParts": "延迟随影片 {n} 个片段自动调整",
   "sub.syncOff": "与影片自带字幕不吻合",
   "sub.syncNoRef": "此影片没有可作基准的自带文字字幕",
   "sub.syncFps": "已校正帧率",

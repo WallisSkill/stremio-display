@@ -94,15 +94,6 @@ impl Reference {
     }
 }
 
-pub fn whole(cues: &[(i64, i64)]) -> Reference {
-    let cues = merge(cues.iter().copied().filter(|(a, b)| b > a).collect());
-    let spans = match (cues.first(), cues.last()) {
-        (Some(f), Some(l)) => vec![(f.0, l.1)],
-        _ => vec![],
-    };
-    Reference { cues, spans }
-}
-
 pub fn reference() -> Reference {
     let cap = CAPTURE.lock().unwrap_or_else(|e| e.into_inner());
     let Some(c) = cap.as_ref() else { return Reference { cues: vec![], spans: vec![] } };
@@ -290,6 +281,234 @@ pub fn judge(reference: &Reference, target: &[(i64, i64)]) -> Value {
     }
 }
 
+const EDGE_TOL_MS: i64 = 120;
+const EDGE_STEP_MS: i64 = 20;
+const EDGE_WIN_MS: i64 = 240_000;
+const EDGE_HOP_MS: i64 = 60_000;
+const EDGE_MIN: usize = 30;
+const EDGE_PEAK_GAIN: f64 = 0.05;
+const EDGE_SAME_MS: i64 = 300;
+const SWITCH_COST: f64 = 6.0;
+const SEG_MIN_CUES: usize = 12;
+const SEG_MIN_GAIN: f64 = 0.08;
+const SEG_MERGE_MS: i64 = 400;
+const EDGE_MIN_GAIN: f64 = 0.12;
+
+fn near(events: &[i64], t: i64) -> bool {
+    let i = events.partition_point(|&e| e < t - EDGE_TOL_MS);
+    i < events.len() && events[i] <= t + EDGE_TOL_MS
+}
+
+fn votes(events: &[i64], edges: &[i64]) -> Vec<i32> {
+    let n = (2 * MAX_SHIFT_MS / EDGE_STEP_MS + 1) as usize;
+    let mut diff = vec![0i32; n + 1];
+    let mut mark = |(a, b): (i64, i64)| {
+        let lo = (a + MAX_SHIFT_MS + EDGE_STEP_MS - 1).div_euclid(EDGE_STEP_MS).max(0);
+        let hi = (b + MAX_SHIFT_MS).div_euclid(EDGE_STEP_MS).min(n as i64 - 1);
+        if lo <= hi {
+            diff[lo as usize] += 1;
+            diff[hi as usize + 1] -= 1;
+        }
+    };
+    for &x in edges {
+        let from = events.partition_point(|&e| e < x - MAX_SHIFT_MS - EDGE_TOL_MS);
+        let mut open: Option<(i64, i64)> = None;
+        for &e in &events[from..] {
+            if e > x + MAX_SHIFT_MS + EDGE_TOL_MS {
+                break;
+            }
+            let span = (e - x - EDGE_TOL_MS, e - x + EDGE_TOL_MS);
+            open = match open {
+                Some(o) if span.0 <= o.1 => Some((o.0, o.1.max(span.1))),
+                Some(o) => {
+                    mark(o);
+                    Some(span)
+                }
+                None => Some(span),
+            };
+        }
+        if let Some(o) = open {
+            mark(o);
+        }
+    }
+    let mut acc = 0;
+    diff.truncate(n);
+    for v in diff.iter_mut() {
+        acc += *v;
+        *v = acc;
+    }
+    diff
+}
+
+fn peak(v: &[i32]) -> Option<(i64, i32, i32)> {
+    let best = *v.iter().max()?;
+    let first = v.iter().position(|&x| x == best)?;
+    let last = first + v[first..].iter().take_while(|&&x| x == best).count() - 1;
+    let at = (first + last) / 2;
+    let near = (PEAK_MS / EDGE_STEP_MS) as usize;
+    let rival = v.iter().enumerate().filter(|(i, _)| i.abs_diff(at) > near).map(|(_, &x)| x).max().unwrap_or(0);
+    Some((at as i64 * EDGE_STEP_MS - MAX_SHIFT_MS, best, rival))
+}
+
+fn refine(events: &[i64], edges: &[i64], d: i64) -> i64 {
+    let v = votes(events, edges);
+    let at = |d: i64| ((d + MAX_SHIFT_MS) / EDGE_STEP_MS).clamp(0, v.len() as i64 - 1) as usize;
+    let (lo, hi) = (at(d - EDGE_SAME_MS), at(d + EDGE_SAME_MS));
+    match peak(&v[lo..=hi]) {
+        Some((x, _, _)) => x + lo as i64 * EDGE_STEP_MS,
+        None => d,
+    }
+}
+
+fn flat(cues: &[(i64, i64)]) -> Vec<i64> {
+    cues.iter().flat_map(|&(a, b)| [a, b]).collect()
+}
+
+fn candidates(events: &[i64], cues: &[(i64, i64)]) -> Vec<i64> {
+    let mut out: Vec<i64> = Vec::new();
+    let (Some(first), Some(end)) = (cues.first().map(|c| c.0), cues.iter().map(|c| c.1).max()) else { return out };
+    let mut add = |edges: &[i64]| {
+        if edges.len() < EDGE_MIN {
+            return;
+        }
+        if let Some((d, best, rival)) = peak(&votes(events, edges)) {
+            if (best - rival) as f64 / edges.len() as f64 >= EDGE_PEAK_GAIN && !out.iter().any(|&c| (c - d).abs() <= EDGE_SAME_MS) {
+                out.push(d);
+            }
+        }
+    };
+    add(&flat(cues));
+    let mut w = first;
+    while w < end {
+        let from = cues.partition_point(|c| c.0 < w);
+        let to = cues.partition_point(|c| c.0 < w + EDGE_WIN_MS);
+        add(&flat(&cues[from..to]));
+        w += EDGE_HOP_MS;
+    }
+    out
+}
+
+fn path(hits: &[Vec<u8>], k: usize) -> Vec<usize> {
+    let n = hits.len();
+    let mut dp: Vec<f64> = hits[0].iter().map(|&h| 2.0 - h as f64).collect();
+    let mut back: Vec<Vec<usize>> = Vec::with_capacity(n);
+    for row in &hits[1..] {
+        let m = (0..k).min_by(|&a, &b| dp[a].total_cmp(&dp[b])).unwrap_or(0);
+        let mut next = Vec::with_capacity(k);
+        let mut from = Vec::with_capacity(k);
+        for j in 0..k {
+            let (cost, src) = if dp[j] <= dp[m] + SWITCH_COST { (dp[j], j) } else { (dp[m] + SWITCH_COST, m) };
+            next.push(cost + 2.0 - row[j] as f64);
+            from.push(src);
+        }
+        dp = next;
+        back.push(from);
+    }
+    let mut j = (0..k).min_by(|&a, &b| dp[a].total_cmp(&dp[b])).unwrap_or(0);
+    let mut out = vec![j; n];
+    for i in (1..n).rev() {
+        j = back[i - 1][j];
+        out[i - 1] = j;
+    }
+    out
+}
+
+fn runs(choice: &[usize]) -> Vec<(usize, usize, usize)> {
+    let mut out: Vec<(usize, usize, usize)> = Vec::new();
+    for (i, &k) in choice.iter().enumerate() {
+        match out.last_mut() {
+            Some(r) if r.2 == k => r.1 = i + 1,
+            _ => out.push((i, i + 1, k)),
+        }
+    }
+    out
+}
+
+struct EdgeFit {
+    speed: f64,
+    segments: Vec<(i64, i64)>,
+    hit: f64,
+    chance: f64,
+}
+
+fn fit_edges(events: &[i64], target: &[(i64, i64)], ratio: f64) -> Option<EdgeFit> {
+    let mut cues: Vec<(i64, i64)> = target
+        .iter()
+        .map(|&(a, b)| ((a as f64 * ratio).round() as i64, (b as f64 * ratio).round() as i64))
+        .filter(|(a, b)| b > a)
+        .collect();
+    cues.sort_unstable();
+    let all = flat(&cues);
+    if all.len() < EDGE_MIN {
+        return None;
+    }
+    let total = votes(events, &all);
+    let chance = total.iter().map(|&v| v as f64).sum::<f64>() / total.len() as f64 / all.len() as f64;
+    let cands = candidates(events, &cues);
+    if cands.is_empty() {
+        return None;
+    }
+    let hits: Vec<Vec<u8>> = cues.iter().map(|&(a, b)| cands.iter().map(|&d| near(events, a + d) as u8 + near(events, b + d) as u8).collect()).collect();
+    let mut choice = path(&hits, cands.len());
+    loop {
+        let segs = runs(&choice);
+        if segs.len() < 2 {
+            break;
+        }
+        let rate = |s: &(usize, usize, usize)| hits[s.0..s.1].iter().map(|h| h[s.2] as f64).sum::<f64>() / (2 * (s.1 - s.0)) as f64;
+        let weak = segs
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.1 - s.0 < SEG_MIN_CUES || rate(s) < chance + SEG_MIN_GAIN)
+            .min_by(|a, b| rate(a.1).total_cmp(&rate(b.1)));
+        let Some((i, s)) = weak else { break };
+        let score = |k: usize| hits[s.0..s.1].iter().map(|h| h[k] as u32).sum::<u32>();
+        let options = [i.checked_sub(1).map(|p| segs[p].2), segs.get(i + 1).map(|n| n.2)];
+        let Some(k) = options.into_iter().flatten().max_by_key(|&k| score(k)) else { break };
+        choice[s.0..s.1].iter_mut().for_each(|c| *c = k);
+    }
+    let segs = runs(&choice);
+    let mut parts: Vec<(usize, usize, i64)> = Vec::new();
+    for s in &segs {
+        let d = refine(events, &flat(&cues[s.0..s.1]), cands[s.2]);
+        match parts.last_mut() {
+            Some(p) if (p.2 - d).abs() < SEG_MERGE_MS => *p = (p.0, s.1, refine(events, &flat(&cues[p.0..s.1]), p.2)),
+            _ => parts.push((s.0, s.1, d)),
+        }
+    }
+    let hit = parts.iter().map(|p| cues[p.0..p.1].iter().map(|&(a, b)| near(events, a + p.2) as u32 + near(events, b + p.2) as u32).sum::<u32>()).sum::<u32>() as f64 / all.len() as f64;
+    let segments = parts
+        .iter()
+        .enumerate()
+        .map(|(n, p)| {
+            let at = if n == 0 { 0 } else { (cues[p.0 - 1].1 + parts[n - 1].2 + cues[p.0].0 + p.2) / 2 };
+            (at, p.2)
+        })
+        .collect();
+    Some(EdgeFit { speed: ratio, segments, hit, chance })
+}
+
+pub fn judge_edges(events: &[i64], target: &[(i64, i64)]) -> Value {
+    let plain = fit_edges(events, target, 1.0);
+    let other = RATIOS[1..].iter().filter_map(|&r| fit_edges(events, target, r)).max_by(|a, b| a.hit.total_cmp(&b.hit));
+    let best = match (plain, other) {
+        (Some(p), Some(o)) if o.hit > p.hit + RATIO_GAIN => Some(o),
+        (Some(p), _) => Some(p),
+        (None, o) => o,
+    };
+    match best {
+        Some(f) => json!({
+            "speed": f.speed,
+            "delay": f.segments[0].1 as f64 / 1000.0,
+            "segments": f.segments.iter().map(|&(at, d)| json!([at as f64 / 1000.0, d as f64 / 1000.0])).collect::<Vec<_>>(),
+            "corr": (f.hit * 1000.0).round() / 1000.0,
+            "margin": ((f.hit - f.chance) * 1000.0).round() / 1000.0,
+            "sure": f.hit - f.chance >= EDGE_MIN_GAIN,
+        }),
+        None => json!({ "sure": false }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -351,6 +570,43 @@ mod tests {
         let film = cues(3, 900);
         let other = cues(99, 900);
         let v = judge(&heard(&film, 200_000, 320_000), &other);
+        assert_eq!(v["sure"], false, "{v}");
+    }
+
+    fn edge_events(film: &[(i64, i64)]) -> Vec<i64> {
+        let mut e = flat(film);
+        e.sort_unstable();
+        e
+    }
+
+    #[test]
+    fn edges_follow_a_cut_that_shifts_partway() {
+        let film = cues(7, 900);
+        let cut = film[450].0 - 500;
+        let sub: Vec<_> = film.iter().map(|&(a, b)| if a < cut { (a - 1_200, b - 1_200) } else { (a - 4_000, b - 4_000) }).collect();
+        let v = judge_edges(&edge_events(&film), &sub);
+        assert_eq!(v["sure"], true, "{v}");
+        let segs = v["segments"].as_array().unwrap();
+        assert_eq!(segs.len(), 2, "{v}");
+        assert!((segs[0][1].as_f64().unwrap() - 1.2).abs() <= 0.04, "{v}");
+        assert!((segs[1][1].as_f64().unwrap() - 4.0).abs() <= 0.04, "{v}");
+        let at = segs[1][0].as_f64().unwrap() * 1000.0;
+        assert!(at > film[449].1 as f64 && at < film[450].0 as f64 + 1.0, "{v}");
+    }
+
+    #[test]
+    fn edges_keep_one_delay_for_a_matching_release() {
+        let film = cues(8, 900);
+        let sub: Vec<_> = film.iter().map(|&(a, b)| (a + 700, b + 700)).collect();
+        let v = judge_edges(&edge_events(&film), &sub);
+        assert_eq!(v["sure"], true, "{v}");
+        assert_eq!(v["segments"].as_array().unwrap().len(), 1, "{v}");
+        assert!((v["delay"].as_f64().unwrap() + 0.7).abs() <= 0.04, "{v}");
+    }
+
+    #[test]
+    fn edges_reject_an_unrelated_subtitle() {
+        let v = judge_edges(&edge_events(&cues(3, 900)), &cues(99, 900));
         assert_eq!(v["sure"], false, "{v}");
     }
 

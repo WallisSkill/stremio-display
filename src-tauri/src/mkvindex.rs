@@ -7,7 +7,6 @@ const MAX_TRACKS_BYTES: u64 = 1 << 20;
 const MAX_CUES_BYTES: u64 = 16 << 20;
 const TIMEOUT: Duration = Duration::from_secs(25);
 const MIN_SHOWN_MS: i64 = 200;
-const FILL_MS: i64 = 2_500;
 const MIN_TRACK_CUES: usize = 50;
 
 const EBML: u64 = 0x1A45DFA3;
@@ -297,28 +296,25 @@ pub async fn subtitle_tracks(http: &reqwest::Client, url: &str, headers: &[Strin
     Ok(tracks)
 }
 
-fn shown(t: &SubTrack) -> Vec<(i64, i64)> {
-    let mut starts: Vec<(i64, Option<i64>)> = t.cues.clone();
-    starts.sort();
-    starts.dedup_by_key(|c| c.0);
-    let mut out = Vec::with_capacity(starts.len());
-    for (i, &(a, d)) in starts.iter().enumerate() {
-        let end = match d {
-            Some(d) if d < MIN_SHOWN_MS => continue,
-            Some(d) => a + d,
-            None => starts.get(i + 1).map_or(a + FILL_MS, |n| n.0.min(a + FILL_MS)),
-        };
-        out.push((a, end));
+fn edges(t: &SubTrack) -> Vec<i64> {
+    let mut out: Vec<i64> = Vec::with_capacity(t.cues.len() * 2);
+    for &(a, d) in &t.cues {
+        out.push(a);
+        if let Some(d) = d.filter(|&d| d >= MIN_SHOWN_MS) {
+            out.push(a + d);
+        }
     }
+    out.sort_unstable();
+    out.dedup();
     out
 }
 
-pub fn reference_tracks(tracks: &[SubTrack]) -> Vec<Vec<(i64, i64)>> {
-    let mut usable: Vec<Vec<(i64, i64)>> = tracks
+pub fn reference_edges(tracks: &[SubTrack]) -> Vec<Vec<i64>> {
+    let mut usable: Vec<Vec<i64>> = tracks
         .iter()
         .filter(|t| !t.forced && !t.name.to_lowercase().contains("forced"))
-        .map(shown)
-        .filter(|c| c.len() >= MIN_TRACK_CUES)
+        .filter(|t| t.cues.len() >= MIN_TRACK_CUES)
+        .map(edges)
         .collect();
     usable.sort_by_key(|c| std::cmp::Reverse(c.len()));
     usable.dedup();
@@ -361,7 +357,7 @@ mod tests {
         cues.extend(cue(90, 3, Some(1)));
         parse_cues(&cues, 10_000_000, &mut tracks);
         assert_eq!(tracks[0].cues, vec![(100, Some(250)), (900, Some(10))]);
-        assert_eq!(shown(&tracks[0]), vec![(100, 350)]);
+        assert_eq!(edges(&tracks[0]), vec![100, 350, 900]);
     }
 
     #[test]
@@ -375,7 +371,7 @@ mod tests {
             cues: (0..n).map(|i| (i * 4_000, Some(1_500))).collect(),
         };
         let tracks = vec![make(3, "eng", "forced", false, 400), make(4, "fre", "", false, 900), make(5, "eng", "", false, 800), make(6, "eng", "", true, 950), make(7, "und", "", false, 20)];
-        let lens: Vec<usize> = reference_tracks(&tracks).iter().map(|c| c.len()).collect();
-        assert_eq!(lens, vec![900, 800]);
+        let lens: Vec<usize> = reference_edges(&tracks).iter().map(|c| c.len()).collect();
+        assert_eq!(lens, vec![1800, 1600]);
     }
 }

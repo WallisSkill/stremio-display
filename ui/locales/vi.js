@@ -342,6 +342,7 @@ export default {
   "sub.syncHint": "Khớp phụ đề addon với phụ đề gắn sẵn trong phim, thường xong ngay khi mở phim; tự đặt độ trễ và tốc độ. Bấm lần nữa để tắt",
   "sub.syncBest": "Khớp nhất",
   "sub.syncShift": "khớp phụ đề gốc, lệch {d}",
+  "sub.syncParts": "tự đổi độ trễ theo {n} đoạn phim",
   "sub.syncOff": "Không khớp phụ đề gốc",
   "sub.syncNoRef": "Phim không có phụ đề chữ gắn sẵn để làm chuẩn",
   "sub.syncFps": "đã chỉnh tốc độ khung hình",

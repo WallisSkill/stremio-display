@@ -2253,6 +2253,7 @@ function onPlayerState(s) {
     pl.reveal = { at: Date.now(), t0: s.time || 0 };
   }
   watchStarved();
+  followSegs();
   if (pl.reveal && frameShown()) revealVideo();
   srcTimeSave(false);
   if ((MINI_CLASS === "pip" || pl.miniAuto) && pl.miniOk && s.paused != null && !!s.paused !== pl.pipPaused) {
@@ -2648,10 +2649,12 @@ function subFileName(s) {
 const delayText = (v) => `${(Math.round((v || 0) * 10) / 10).toFixed(1)}s`;
 function nudgeDelay(step) {
   syncStop();
-  pl.syncDelay = null;
+  const segs = liveSegs();
+  if (segs) segs.list = segs.list.map(([at, d]) => [at, Math.round((d + step) * 1000) / 1000]);
+  else pl.syncDelay = null;
   const next = Math.round(((pl.s.subDelay || 0) + step) * 10) / 10;
   pl.s.subDelay = next;
-  saveTiming(currentSubUrl(), next, pl.subSpeed || 1);
+  saveTiming(currentSubUrl(), next, pl.subSpeed || 1, segs?.list);
   if (pl.ui.delayVal) pl.ui.delayVal.textContent = delayText(next);
   call("player_command", { args: ["add", "sub-delay", String(step)] }).catch(() => setProp("sub-delay", next));
 }
@@ -2687,7 +2690,10 @@ const TIMING_KEEP = 300;
 const TEXT_SUBS = new Set(["subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text"]);
 const syncState = () => (pl.sync?.session === pl.session ? pl.sync : null);
 const syncResult = (url) => syncState()?.res?.get(url) || null;
-const shiftNow = (r) => r.delay + (pl.s.time || 0) * ((r.speed || 1) - 1);
+const delayAt = (list, t) => list.reduce((d, [at, x]) => (t >= at ? x : d), list[0][1]);
+const resultDelay = (r) => (r.segments?.length ? delayAt(r.segments, pl.s.time || 0) : r.delay);
+const shiftNow = (r) => resultDelay(r) + (pl.s.time || 0) * ((r.speed || 1) - 1);
+const liveSegs = () => (pl.segs?.session === pl.session && pl.segs.url === currentSubUrl() && pl.syncDelay === pl.session ? pl.segs : null);
 const syncGood = (r) => !!r && !r.error && r.sure && Number.isFinite(r.delay);
 
 function refTrack() {
@@ -2706,11 +2712,13 @@ function savedTiming(url) {
   return v && Number.isFinite(v.d) ? v : null;
 }
 
-function saveTiming(url, d, r) {
+function saveTiming(url, d, r, segs) {
   const k = timingKey(url);
   if (!k) return;
   const kept = Object.entries(pref("subtiming", {}) || {}).filter(([x]) => x !== k).slice(-(TIMING_KEEP - 1));
-  setPref("subtiming", Object.fromEntries([...kept, [k, { d: Math.round(d * 1000) / 1000, r: r || 1, at: Date.now() }]]));
+  const v = { d: Math.round(d * 1000) / 1000, r: r || 1, at: Date.now() };
+  if (segs?.length > 1) v.s = segs;
+  setPref("subtiming", Object.fromEntries([...kept, [k, v]]));
 }
 
 function applyTiming(d, r = 1) {
@@ -2721,19 +2729,31 @@ function applyTiming(d, r = 1) {
   if (pl.ui.delayVal) pl.ui.delayVal.textContent = delayText(d);
 }
 
+function useTiming(url, d, r, segs) {
+  pl.syncDelay = pl.session;
+  pl.segs = Array.isArray(segs) && segs.length > 1 ? { session: pl.session, url, list: segs } : null;
+  applyTiming(pl.segs ? delayAt(segs, pl.s.time || 0) : d, r);
+}
+
+function followSegs() {
+  const segs = liveSegs();
+  if (!segs) return;
+  const d = delayAt(segs.list, pl.s.time || 0);
+  if (Math.abs((pl.s.subDelay || 0) - d) <= 0.05) return;
+  applyTiming(d, pl.subSpeed || 1);
+  syncRepaint();
+}
+
 function syncDelayFor(url) {
   const st = syncState();
   if (st?.follow && st.follow !== url) syncStop();
   const r = url ? syncResult(url) : null;
   const kept = url ? savedTiming(url) : null;
-  if (syncGood(r)) {
-    pl.syncDelay = pl.session;
-    applyTiming(r.delay, r.speed);
-  } else if (kept) {
-    pl.syncDelay = pl.session;
-    applyTiming(kept.d, kept.r);
-  } else if (pl.syncDelay === pl.session) {
+  if (syncGood(r)) useTiming(url, r.delay, r.speed, r.segments);
+  else if (kept) useTiming(url, kept.d, kept.r, kept.s);
+  else if (pl.syncDelay === pl.session) {
     pl.syncDelay = null;
+    pl.segs = null;
     applyTiming(0, 1);
   }
 }
@@ -2837,8 +2857,8 @@ async function runSubSync(follow = null, poll = false) {
     for (const r of out.results) pl.sync.res.set(r.url, r);
     if (follow) {
       const r = pl.sync.res.get(follow);
-      const moved = syncGood(r) && (Math.abs((pl.s.subDelay || 0) - r.delay) > SYNC_MOVE || Math.abs((pl.subSpeed || 1) - r.speed) > 1e-6);
-      if (moved && pl.syncDelay === pl.session) { applyTiming(r.delay, r.speed); saveTiming(follow, r.delay, r.speed); }
+      const moved = syncGood(r) && (Math.abs((pl.s.subDelay || 0) - resultDelay(r)) > SYNC_MOVE || Math.abs((pl.subSpeed || 1) - r.speed) > 1e-6);
+      if (moved && pl.syncDelay === pl.session) { useTiming(follow, r.delay, r.speed, r.segments); saveTiming(follow, r.delay, r.speed, r.segments); }
       return;
     }
     const best = list.map((s) => ({ s, r: pl.sync.res.get(s.url) })).filter((x) => syncGood(x.r)).sort((a, b) => b.r.corr - a.r.corr)[0];
@@ -2847,9 +2867,8 @@ async function runSubSync(follow = null, poll = false) {
     pl.sync.running = false;
     if (best) {
       if (currentSubUrl() !== best.s.url) chooseAddonSub(best.s);
-      pl.syncDelay = pl.session;
-      applyTiming(best.r.delay, best.r.speed);
-      saveTiming(best.s.url, best.r.delay, best.r.speed);
+      useTiming(best.s.url, best.r.delay, best.r.speed, best.r.segments);
+      saveTiming(best.s.url, best.r.delay, best.r.speed, best.r.segments);
       pl.sync.follow = best.s.url;
       again = st.indexed ? 0 : SYNC_EVERY;
       toast(tr("sub.syncDone", { name: [langName(best.s.lang), subCredit(best.s.url) || subLabel(best.s) || best.s.addon].filter(Boolean).join(" · "), d: delayText(shiftNow(best.r)) }));
@@ -2871,7 +2890,7 @@ function syncNote(url) {
   const r = syncResult(url);
   if (!r) return null;
   if (r.error) return { level: "warn", text: tr("sub.syncFail") };
-  if (syncGood(r)) return { level: "ok", text: (syncState()?.best === url ? tr("sub.syncBest") + " · " : "") + tr("sub.syncShift", { d: delayText(shiftNow(r)) }) + (Math.abs((r.speed || 1) - 1) > 1e-6 ? " · " + tr("sub.syncFps") : "") + (syncState()?.follow === url && !syncState()?.indexed ? " · " + tr("sub.syncFollow") : "") };
+  if (syncGood(r)) return { level: "ok", text: (syncState()?.best === url ? tr("sub.syncBest") + " · " : "") + tr("sub.syncShift", { d: delayText(shiftNow(r)) }) + (r.segments?.length > 1 ? " · " + tr("sub.syncParts", { n: r.segments.length }) : "") + (Math.abs((r.speed || 1) - 1) > 1e-6 ? " · " + tr("sub.syncFps") : "") + (syncState()?.follow === url && !syncState()?.indexed ? " · " + tr("sub.syncFollow") : "") };
   return { level: "bad", text: tr("sub.syncOff") };
 }
 
