@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#050507">
-  <title data-i18n="title">Tải WiS TV</title>
+  <meta name="theme-color" content="#000000">
+  <title data-i18n="title">WiS TV · Xem phim với addon Stremio</title>
   <meta name="description" content="WiS TV: xem phim từ tài khoản và addon Stremio trên Windows, Android, Android TV, iPhone và Linux. Phụ đề tự khớp với phim, xem chung với bạn bè, hồ sơ cho cả nhà.">
   <script>
     if (window.matchMedia && matchMedia("(prefers-reduced-motion: no-preference)").matches && "IntersectionObserver" in window) document.documentElement.classList.add("anim");
@@ -13,356 +13,368 @@
   <link rel="apple-touch-icon" href="icon.png">
   <style>
     :root {
-      --bg: #050507;
-      --card: rgba(255,255,255,0.06);
-      --line: rgba(255,255,255,0.1);
-      --text: #f4f4f6;
-      --muted: rgba(244,244,246,0.66);
-      --faint: rgba(244,244,246,0.42);
+      --bg: #000;
+      --text: #f5f5f7;
+      --muted: #a1a1a6;
+      --faint: #6e6e73;
+      --line: rgba(255,255,255,0.09);
+      --tile: #101012;
+      --link: #2997ff;
+      --warm: #f0b46b;
       --ok: #4ade80;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      color-scheme: dark;
     }
     * { box-sizing: border-box; }
-    html, body { margin: 0; }
-    body {
-      min-height: 100vh;
-      background: radial-gradient(1200px 600px at 50% -10%, #1b1b26 0%, var(--bg) 60%) fixed, var(--bg);
-      color: var(--text);
-      font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      -webkit-font-smoothing: antialiased;
-      padding: calc(48px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-    }
-    main { max-width: 980px; margin: 0 auto; }
-    header { text-align: center; margin-bottom: 40px; }
-    header img { width: 84px; height: 84px; border-radius: 22px; box-shadow: 0 20px 60px rgba(0,0,0,0.6); }
-    h1 { margin: 18px 0 6px; font-size: clamp(32px, 6vw, 46px); letter-spacing: -0.02em; }
-    h1 b { font-weight: 800; }
-    h1 span { font-weight: 300; }
-    header p { margin: 0 auto; max-width: 560px; color: var(--muted); }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; }
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 14px; }
-    .card h2 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 10px; }
-    .card h2 svg { width: 24px; height: 24px; flex: none; }
-    .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
-    .meta { font-size: 13px; color: var(--faint); min-height: 20px; }
-    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 48px; padding: 0 22px; border-radius: 12px; background: #fff; color: #000; font-weight: 650; font-size: 15.5px; text-decoration: none; transition: transform 200ms, opacity 200ms; }
-    .btn:hover { transform: scale(1.03); }
-    .btn[aria-disabled="true"] { background: rgba(255,255,255,0.12); color: var(--faint); pointer-events: none; }
-    details { border-top: 1px solid var(--line); padding-top: 12px; }
-    summary { cursor: pointer; font-size: 14.5px; font-weight: 600; color: var(--text); }
-    ol { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: 14px; }
-    ol li { margin: 6px 0; }
-    a.inline { color: var(--text); }
-    .ver { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-    .ver b { color: var(--text); font-size: 15px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,0.1); }
-    .ver span { font-size: 13px; color: var(--faint); }
-    .news h3 { margin: 0 0 8px; font-size: 14.5px; font-weight: 650; }
-    .news ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-    .news li { display: flex; gap: 9px; align-items: flex-start; font-size: 14px; color: var(--muted); line-height: 1.45; }
-    .tag { flex: none; font-size: 11.5px; font-weight: 700; padding: 2px 7px; border-radius: 6px; margin-top: 1px; background: rgba(255,255,255,0.1); color: var(--text); }
-    .tag.new { background: rgba(74,222,128,0.16); color: var(--ok); }
-    .tag.fix { background: rgba(96,165,250,0.16); color: #93c5fd; }
-    .tag.fast { background: rgba(250,204,21,0.16); color: #fde047; }
-    .older { margin-top: 12px; display: flex; flex-direction: column; gap: 14px; }
-    .older h4 { margin: 0 0 6px; font-size: 13.5px; font-weight: 650; color: var(--text); }
-    .older h4 span { font-weight: 400; color: var(--faint); margin-left: 6px; }
-    .invite { margin: 0 auto 28px; max-width: 560px; text-align: center; background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 26px 22px; }
-    .invite h2 { margin: 0 0 6px; font-size: 22px; }
-    .invite p { margin: 0 0 16px; color: var(--muted); font-size: 14.5px; }
-    .invite .code { display: block; margin: 0 0 18px; font-size: 34px; font-weight: 800; letter-spacing: 6px; font-variant-numeric: tabular-nums; }
-    .invite .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-    .btn.ghost { background: rgba(255,255,255,0.1); color: var(--text); border: 0; cursor: pointer; font: inherit; font-weight: 650; font-size: 15.5px; }
-    footer { margin-top: 36px; text-align: center; font-size: 13px; color: var(--faint); }
-    .policy { margin: 8px 0 0; text-align: center; font-size: 13px; }
-    .policy a { color: var(--muted); }
-    .langs { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); }
-    .langs button { border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; padding: 5px 11px; border-radius: 999px; cursor: pointer; }
-    .langs button[aria-pressed="true"] { background: rgba(255,255,255,0.14); color: var(--text); }
-    @media (max-width: 640px) { .langs { position: static; width: fit-content; margin: -28px auto 22px; } }
-    .notes-lang { font-size: 12.5px; color: var(--faint); margin: 8px 0 0; }
-    .cta { margin-top: 24px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-    header .platforms { margin: 14px auto 0; font-size: 13px; color: var(--faint); letter-spacing: 0.02em; }
-    .demo { position: relative; margin: 0 auto 64px; max-width: 760px; aspect-ratio: 16 / 9; border-radius: 22px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 30px 90px rgba(0,0,0,0.65); background: linear-gradient(172deg, #1d2a47 0%, #4a3560 38%, #b8693c 72%, #2a1a12 100%); }
-    .demo::before { content: ""; position: absolute; inset: auto -10% 0 -10%; height: 46%; background: radial-gradient(60% 90% at 25% 100%, #120c10 60%, transparent 61%), radial-gradient(55% 80% at 78% 100%, #0d0a0e 60%, transparent 61%); }
-    .demo::after { content: ""; position: absolute; left: 62%; top: 26%; width: 13%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, #ffd9a0 0%, #f2a65a 45%, transparent 70%); opacity: 0.85; }
-    .demo .top { position: absolute; z-index: 1; top: 4%; left: 3.5%; right: 3.5%; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-    .chip { display: inline-flex; align-items: center; gap: 7px; padding: 0.42em 0.9em; border-radius: 999px; background: rgba(10,10,14,0.62); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.12); font-size: clamp(10.5px, 1.7vw, 13px); font-weight: 600; white-space: nowrap; }
-    .chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); }
-    .demo .line { position: absolute; z-index: 1; left: 6%; right: 6%; bottom: 21%; text-align: center; font-size: clamp(13px, 3.1vw, 25px); font-weight: 650; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 2px 6px rgba(0,0,0,0.8); }
-    .demo .bar { position: absolute; z-index: 1; left: 3.5%; right: 3.5%; bottom: 7%; display: flex; align-items: center; gap: 12px; }
-    .demo .bar svg { width: clamp(14px, 2.4vw, 20px); height: clamp(14px, 2.4vw, 20px); flex: none; }
-    .demo .track { position: relative; flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.22); }
-    .demo .track b { position: absolute; inset: 0 58% 0 0; border-radius: 2px; background: #fff; }
-    .demo .track u { position: absolute; top: -3px; width: 2px; height: 10px; border-radius: 1px; background: var(--ok); }
-    .head { text-align: center; margin: 0 0 24px; }
-    .head h2 { margin: 0 0 6px; font-size: clamp(25px, 4.4vw, 32px); letter-spacing: -0.01em; }
-    .head p { margin: 0 auto; max-width: 600px; color: var(--muted); }
-    .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); grid-auto-flow: dense; gap: 16px; margin-bottom: 64px; }
-    .feat { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 22px; }
-    @media (min-width: 700px) { .feat.wide { grid-column: span 2; } }
-    .feat.new { border-color: rgba(74,222,128,0.3); background: linear-gradient(180deg, rgba(74,222,128,0.08), var(--card) 70%); }
-    .ico { width: 42px; height: 42px; border-radius: 12px; background: rgba(255,255,255,0.08); display: grid; place-items: center; }
-    .ico svg { width: 22px; height: 22px; }
-    .feat h3 { margin: 14px 0 6px; font-size: 18px; display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
-    .feat p { margin: 0; color: var(--muted); font-size: 14.5px; }
-    .feat ul { margin: 12px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 7px; }
-    .feat li { position: relative; padding-left: 17px; font-size: 14px; color: var(--muted); line-height: 1.5; }
-    .feat li::before { content: ""; position: absolute; left: 2px; top: 0.6em; width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,0.35); }
-    .feat.new li::before { background: var(--ok); }
-    .sample { margin: 14px 0 0; padding: 14px; border-radius: 12px; background: linear-gradient(160deg, #26304a, #3b2a3e); text-align: center; color: #fde047; font-weight: 700; font-size: 17px; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 2px #000; }
-    :root { --ease: cubic-bezier(0.22, 1, 0.36, 1); }
-    body::before { content: ""; position: fixed; inset: -20%; z-index: -1; pointer-events: none; background: radial-gradient(32% 28% at 22% 18%, rgba(110, 86, 207, 0.22), transparent 70%), radial-gradient(30% 26% at 80% 30%, rgba(214, 120, 60, 0.16), transparent 70%), radial-gradient(34% 30% at 50% 85%, rgba(56, 120, 200, 0.14), transparent 70%); }
-    .card, .feat { position: relative; overflow: hidden; transition: transform 350ms var(--ease), border-color 350ms, box-shadow 350ms var(--ease), background-color 350ms; }
-    .card::after, .feat::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 350ms; background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgba(255,255,255,0.07), transparent 60%); }
-    .card > *, .feat > * { position: relative; z-index: 1; }
-    .ico { transition: transform 450ms var(--ease), background-color 350ms; }
-    .btn { position: relative; overflow: hidden; transition: transform 250ms var(--ease), opacity 200ms, background-color 250ms, box-shadow 250ms; }
-    .btn:active { transform: scale(0.97); }
-    .btn.ghost:hover { background: rgba(255,255,255,0.16); }
-    .btn:not(.ghost)::after { content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 40%; background: linear-gradient(100deg, transparent, rgba(0,0,0,0.12), transparent); transform: skewX(-18deg); pointer-events: none; }
-    summary { transition: color 200ms; }
-    summary:hover { color: #fff; }
-    .langs button { transition: background-color 250ms, color 250ms; }
-    .langs button:hover { color: var(--text); }
-    .demo { transition: transform 600ms var(--ease), box-shadow 600ms var(--ease); transform-style: preserve-3d; }
-    @media (hover: hover) {
-      .card:hover, .feat:hover { transform: translateY(-5px); border-color: rgba(255,255,255,0.2); box-shadow: 0 24px 60px rgba(0,0,0,0.45); }
-      .feat.new:hover { border-color: rgba(74,222,128,0.5); }
-      .card:hover::after, .feat:hover::after { opacity: 1; }
-      .feat:hover .ico { transform: translateY(-2px) rotate(-6deg) scale(1.08); background: rgba(255,255,255,0.13); }
-      .btn:not(.ghost):hover { box-shadow: 0 10px 30px rgba(255,255,255,0.16); }
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      html { scroll-behavior: smooth; }
-      body::before { animation: drift 28s ease-in-out infinite alternate; }
-      header img { animation: float 6s ease-in-out infinite; }
-      .chip i { animation: pulse 2.2s ease-in-out infinite; }
-      .demo::after { animation: glow 7s ease-in-out infinite alternate; }
-      .demo .track b { animation: play 14s linear infinite; }
-      .demo .line { animation: cue 7s var(--ease) infinite; }
-      .tag.new { background-image: linear-gradient(100deg, transparent 30%, rgba(255,255,255,0.28) 50%, transparent 70%); background-size: 250% 100%; animation: shine 3.5s ease-in-out infinite; }
-      .btn:not(.ghost):hover::after { left: 130%; transition: left 700ms var(--ease); }
-      .anim header > * { animation: rise 900ms var(--ease) both; }
-      .anim header > :nth-child(2) { animation-delay: 90ms; }
-      .anim header > :nth-child(3) { animation-delay: 180ms; }
-      .anim header > :nth-child(4) { animation-delay: 270ms; }
-      .anim header > :nth-child(5) { animation-delay: 360ms; }
-      .anim header img { animation: rise 900ms var(--ease) both, float 6s ease-in-out 900ms infinite; }
-      .anim .reveal { opacity: 0; transform: translateY(28px) scale(0.985); transition: opacity 800ms var(--ease) var(--d, 0ms), transform 800ms var(--ease) var(--d, 0ms), border-color 350ms, box-shadow 350ms var(--ease); }
-      .anim .reveal.in { opacity: 1; transform: none; }
-      .anim .reveal.in:is(.card, .feat) { transition: opacity 800ms var(--ease) var(--d, 0ms), transform 350ms var(--ease), border-color 350ms, box-shadow 350ms var(--ease); }
-      .anim .demo.reveal { transform: translateY(40px) scale(0.96); }
-      .anim .demo.reveal.in { transform: perspective(1200px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: opacity 900ms var(--ease), transform 900ms var(--ease); }
-      .anim .demo.reveal.in.tilting { transition: transform 200ms ease-out; }
-    }
-    @media (prefers-reduced-motion: no-preference) and (hover: hover) {
-      .anim .reveal.in:is(.card, .feat):hover { transform: translateY(-5px); }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .card:hover, .feat:hover, .btn:hover, .feat:hover .ico { transform: none; }
-    }
-    @keyframes rise { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
-    @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
-    @keyframes drift { 0% { transform: translate3d(0, 0, 0) rotate(0deg); } 50% { transform: translate3d(4%, -3%, 0) rotate(6deg); } 100% { transform: translate3d(-3%, 4%, 0) rotate(-4deg); } }
-    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.7); } }
-    @keyframes glow { from { opacity: 0.7; transform: translateY(6%) scale(0.96); } to { opacity: 0.95; transform: translateY(-4%) scale(1.06); } }
-    @keyframes play { from { right: 82%; } to { right: 6%; } }
-    @keyframes cue { 0% { opacity: 0; transform: translateY(6px); } 8%, 82% { opacity: 1; transform: none; } 92%, 100% { opacity: 0; transform: translateY(-4px); } }
-    @keyframes shine { 0% { background-position: 120% 0; } 60%, 100% { background-position: -120% 0; } }
-    #download { scroll-margin-top: 24px; }
-    #features { scroll-margin-top: 24px; }
+    html, body { margin: 0; background: var(--bg); }
+    body { color: var(--text); font: 17px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
     :lang(zh) body, :lang(zh) .langs button { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", "Segoe UI", sans-serif; }
     :root:lang(zh) .langs button:is([lang="vi"], [lang="en"]) { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+    img { display: block; max-width: 100%; height: auto; }
+    a { color: inherit; }
+
+    .nav { position: sticky; top: 0; z-index: 20; height: 56px; padding: 0 max(24px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left)); display: flex; align-items: center; gap: 28px; background: rgba(0,0,0,0.72); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid transparent; transition: border-color 400ms; }
+    .nav.scrolled { border-color: var(--line); }
+    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-size: 18px; letter-spacing: -0.01em; }
+    .brand img { width: 26px; height: 26px; border-radius: 7px; }
+    .brand b { font-weight: 800; }
+    .brand span { font-weight: 300; margin-left: -6px; }
+    .links { margin-left: auto; display: flex; gap: 26px; font-size: 14px; }
+    .links a { text-decoration: none; color: var(--muted); transition: color 200ms; }
+    .links a:hover { color: var(--text); }
+    .langs { display: flex; gap: 2px; }
+    .langs button { border: 0; background: none; color: var(--faint); font: inherit; font-size: 13px; font-weight: 600; padding: 5px 10px; border-radius: 999px; cursor: pointer; transition: color 200ms, background-color 200ms; }
+    .langs button:hover { color: var(--text); }
+    .langs button[aria-pressed="true"] { color: var(--text); background: rgba(255,255,255,0.1); }
+    @media (max-width: 680px) { .links { display: none; } .langs { margin-left: auto; } .nav { gap: 12px; } }
+
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 max(24px, env(safe-area-inset-left)); }
+    h1, h2, h3 { margin: 0; }
+    h1 { font-size: clamp(40px, 6.4vw, 80px); line-height: 1.03; letter-spacing: -0.04em; font-weight: 700; }
+    h2 { font-size: clamp(34px, 5.4vw, 64px); line-height: 1.06; letter-spacing: -0.035em; font-weight: 700; }
+    :lang(zh) h1, :lang(zh) h2 { letter-spacing: -0.01em; }
+    .dim { color: var(--faint); }
+    h1 span, h2 span { display: block; }
+    .eyebrow { margin: 0 0 14px; font-size: 17px; font-weight: 600; color: var(--warm); }
+    .body { margin: 24px 0 0; max-width: 600px; color: var(--muted); font-size: clamp(17px, 1.7vw, 20px); line-height: 1.5; }
+    .center { text-align: center; }
+    .center .body { margin-left: auto; margin-right: auto; }
+
+    .hero { padding: clamp(72px, 12vw, 132px) 0 0; text-align: center; }
+    .hero .body { max-width: 660px; margin: 26px auto 0; font-size: clamp(18px, 2vw, 22px); }
+    .cta { margin-top: 36px; display: flex; gap: 28px; justify-content: center; align-items: center; flex-wrap: wrap; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 48px; padding: 0 26px; border-radius: 999px; background: #f5f5f7; color: #000; font-weight: 600; font-size: 16px; text-decoration: none; border: 0; cursor: pointer; font-family: inherit; transition: transform 300ms var(--ease), background-color 300ms, color 300ms; }
+    .btn:hover { background: #fff; transform: scale(1.03); }
+    .btn:active { transform: scale(0.98); }
+    .btn[aria-disabled="true"] { background: rgba(255,255,255,0.08); color: var(--faint); pointer-events: none; }
+    .btn.ghost { background: rgba(255,255,255,0.1); color: var(--text); }
+    .btn.ghost:hover { background: rgba(255,255,255,0.16); }
+    .more-link { color: var(--link); text-decoration: none; font-size: 17px; }
+    .more-link:hover { text-decoration: underline; }
+    .platforms { margin: 22px 0 0; color: var(--faint); font-size: 14px; letter-spacing: 0.01em; }
+    .stage { position: relative; margin: clamp(56px, 8vw, 96px) auto 0; max-width: 1120px; }
+    .stage::before { content: ""; position: absolute; z-index: -1; left: 8%; right: 8%; top: 12%; bottom: -6%; background: radial-gradient(50% 50% at 50% 50%, rgba(240,180,107,0.22), transparent 72%); filter: blur(48px); }
+    .shot { border-radius: clamp(12px, 1.8vw, 22px); overflow: hidden; background: #0b0b0d; box-shadow: 0 0 0 1px rgba(255,255,255,0.08), 0 50px 120px rgba(0,0,0,0.85); }
+    .shot img { width: 100%; height: auto; }
+
+    .feature { padding: clamp(120px, 16vw, 200px) 0 0; }
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(40px, 6vw, 88px); align-items: center; }
+    .split.rev > :first-child { order: 2; }
+    .split h2 { font-size: clamp(32px, 4vw, 50px); }
+    @media (max-width: 880px) { .split { grid-template-columns: 1fr; } .split.rev > :first-child { order: 0; } }
+
+    .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; margin: 64px 0 0; padding: 0; list-style: none; }
+    .facts li { border-top: 1px solid var(--line); padding-top: 22px; }
+    .facts b { display: block; font-size: clamp(30px, 3.6vw, 46px); line-height: 1.1; letter-spacing: -0.03em; font-weight: 700; }
+    .facts span { display: block; margin-top: 8px; color: var(--muted); font-size: 15.5px; max-width: 280px; }
+    @media (max-width: 720px) { .facts { grid-template-columns: 1fr; gap: 28px; } }
+
+    .align { margin: 64px 0 0; padding: clamp(22px, 3.4vw, 40px); border-radius: 28px; background: var(--tile); }
+    .trk + .trk { margin-top: 22px; }
+    .lab { display: block; font-size: 13px; color: var(--faint); margin-bottom: 10px; letter-spacing: 0.01em; }
+    .bars { position: relative; height: 22px; }
+    .bars i { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: rgba(255,255,255,0.22); }
+    .bars.add i { background: var(--warm); }
+    .part { position: absolute; inset: 0; transition: transform 1600ms var(--ease); }
+    .cut { position: absolute; top: -8px; bottom: -8px; left: 56%; width: 1px; background: rgba(255,255,255,0.18); }
+    .readout { display: flex; align-items: center; gap: 10px; margin-top: 26px; font-size: 14.5px; color: var(--muted); }
+    .readout i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 12px var(--ok); }
+
+    .room { text-align: center; padding: clamp(40px, 6vw, 72px) 20px; border-radius: 28px; background: var(--tile); }
+    .room .code { font-size: clamp(48px, 9vw, 104px); font-weight: 700; letter-spacing: 0.14em; margin-right: -0.14em; font-variant-numeric: tabular-nums; background: linear-gradient(180deg, #fff 20%, #6e6e73 110%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .people { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 22px; color: var(--muted); font-size: 15px; }
+    .faces { display: flex; }
+    .faces i { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--tile); margin-left: -8px; }
+    .faces i:first-child { margin-left: 0; background: linear-gradient(135deg, #f0b46b, #c2603d); }
+    .faces i:nth-child(2) { background: linear-gradient(135deg, #7fd1c7, #2a7f8f); }
+    .faces i:nth-child(3) { background: linear-gradient(135deg, #b9a3ff, #5b45c9); }
+    .inline { margin: 22px 0 0; color: var(--faint); font-size: 15px; }
+
+    .wide-shot { margin: 64px auto 0; -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent); mask-image: linear-gradient(180deg, #000 70%, transparent); }
+    .phone { width: min(330px, 78vw); margin: 0 auto; padding: 11px; border-radius: 52px; background: #1c1c1e; box-shadow: 0 0 0 1px rgba(255,255,255,0.12), 0 50px 120px rgba(0,0,0,0.85); }
+    .phone img { border-radius: 42px; width: 100%; }
+
+    .extras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 48px 40px; margin: 64px 0 0; }
+    .extras div { border-top: 1px solid var(--line); padding-top: 22px; }
+    .extras h3 { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; }
+    .extras p { margin: 8px 0 0; color: var(--muted); font-size: 15.5px; }
+    @media (max-width: 880px) { .extras { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 560px) { .extras { grid-template-columns: 1fr; gap: 28px; } }
+
+    #download { padding: clamp(120px, 16vw, 200px) 0 0; scroll-margin-top: 40px; }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; margin: 56px 0 0; }
+    @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: var(--tile); border-radius: 28px; padding: clamp(24px, 3vw, 36px); display: flex; flex-direction: column; gap: 14px; transition: background-color 400ms; }
+    .card:hover { background: #151518; }
+    .card h3 { display: flex; align-items: center; gap: 12px; font-size: 26px; letter-spacing: -0.02em; font-weight: 700; }
+    .card h3 svg { width: 26px; height: 26px; flex: none; color: var(--muted); }
+    .card > p { margin: 0; color: var(--muted); font-size: 15px; }
+    .card .btn { align-self: flex-start; }
+    .meta { font-size: 13.5px; color: var(--faint); min-height: 22px; }
+    .ver { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .ver b { color: var(--text); font-size: 14px; font-weight: 600; }
+    .ver span { font-size: 13.5px; color: var(--faint); }
+    details { border-top: 1px solid var(--line); padding-top: 14px; }
+    summary { cursor: pointer; font-size: 14.5px; font-weight: 600; color: var(--muted); transition: color 200ms; }
+    summary:hover { color: var(--text); }
+    ol { margin: 12px 0 0; padding-left: 20px; color: var(--muted); font-size: 14px; }
+    ol li { margin: 6px 0; }
+    a.inline-link { color: var(--link); text-decoration: none; }
+    .news { border-top: 1px solid var(--line); padding-top: 14px; }
+    .news h3 { margin: 0 0 10px; font-size: 14.5px; font-weight: 600; color: var(--text); letter-spacing: 0; }
+    .news ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    .news li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--muted); line-height: 1.45; }
+    .tag { flex: none; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin-top: 1px; background: rgba(255,255,255,0.08); color: var(--text); }
+    .tag.new { color: var(--ok); }
+    .tag.fix { color: #93c5fd; }
+    .tag.fast { color: #fde047; }
+    .older { margin-top: 12px; display: flex; flex-direction: column; gap: 14px; }
+    .older h4 { margin: 0 0 6px; font-size: 13.5px; font-weight: 600; color: var(--text); }
+    .older h4 span { font-weight: 400; color: var(--faint); margin-left: 6px; }
+    .notes-lang { font-size: 12.5px; color: var(--faint); margin: 8px 0 0; }
+
+    .invite { margin: 48px auto 0; max-width: 560px; text-align: center; background: var(--tile); border-radius: 28px; padding: 32px 24px; }
+    .invite h2 { font-size: 28px; letter-spacing: -0.02em; }
+    .invite p { margin: 10px 0 18px; color: var(--muted); font-size: 15px; }
+    .invite .code { display: block; margin: 0 0 22px; font-size: 40px; font-weight: 700; letter-spacing: 8px; font-variant-numeric: tabular-nums; }
+    .invite .row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+    footer { margin: clamp(100px, 14vw, 160px) 0 0; border-top: 1px solid var(--line); padding: 28px 0 calc(40px + env(safe-area-inset-bottom)); font-size: 12.5px; color: var(--faint); }
+    footer p { margin: 0 0 8px; }
+    footer a { color: var(--muted); }
+
+    @media (prefers-reduced-motion: no-preference) {
+      html { scroll-behavior: smooth; }
+      .anim .hero > * { animation: up 1100ms var(--ease) both; }
+      .anim .hero > :nth-child(2) { animation-delay: 80ms; }
+      .anim .hero > :nth-child(3) { animation-delay: 160ms; }
+      .anim .hero > :nth-child(4) { animation-delay: 240ms; }
+      .anim .hero > :nth-child(5) { animation-delay: 320ms; }
+      .anim .rv { opacity: 0; transform: translateY(32px); transition: opacity 1100ms var(--ease) var(--d, 0ms), transform 1100ms var(--ease) var(--d, 0ms); }
+      .anim .rv.in { opacity: 1; transform: none; }
+      .anim .stage.rv { transform: translateY(60px) scale(0.94); transition-duration: 1400ms; }
+      .anim .stage.rv.in { transform: none; }
+      .anim .align .p1 { transform: translateX(5%); }
+      .anim .align .p2 { transform: translateX(-4%); }
+      .anim .align.in .part { transform: none; transition-delay: 500ms; }
+      .anim .align.in .p2 { transition-delay: 900ms; }
+      .anim .align .readout { opacity: 0; transition: opacity 800ms var(--ease) 2200ms; }
+      .anim .align.in .readout { opacity: 1; }
+      .readout i { animation: breathe 2.6s ease-in-out infinite; }
+      .faces i { animation: bob 5s ease-in-out infinite; }
+      .faces i:nth-child(2) { animation-delay: -1.6s; }
+      .faces i:nth-child(3) { animation-delay: -3.2s; }
+    }
+    @keyframes up { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+    @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+    @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
   </style>
 </head>
 <body>
-  <div class="langs" role="group" data-i18n-aria="lang">
-    <button type="button" lang="vi" data-lang="vi">Tiếng Việt</button>
-    <button type="button" lang="en" data-lang="en">English</button>
-    <button type="button" lang="zh-Hans" data-lang="zh">中文</button>
-  </div>
-  <main>
-    <header>
-      <img src="icon.png" alt="">
-      <h1><b>WiS</b><span>TV</span></h1>
-      <p data-i18n="tagline">Xem phim từ tài khoản Stremio của bạn trên máy tính, điện thoại và TV. Phát được mọi định dạng, tự chạy torrent ngay trên máy, phụ đề tự khớp với phim.</p>
-      <div class="cta">
-        <a class="btn" href="#download" data-i18n="cta.download">Tải về</a>
-        <a class="btn ghost" href="#features" data-i18n="cta.features">Xem tính năng</a>
-      </div>
-      <p class="platforms">Windows · Android · Android TV · iPhone · Linux</p>
-    </header>
-
-    <section class="invite" hidden>
-      <h2 data-i18n="room.title">Bạn được mời xem chung</h2>
-      <p data-i18n="room.desc">Mở WiS TV để vào phòng. Chưa có app thì tải ở bên dưới, cài xong mở lại link này.</p>
-      <b class="code"></b>
-      <div class="row">
-        <a class="btn" id="open-app" data-i18n="room.open">Mở trong app</a>
-        <button class="btn ghost" id="copy-code" type="button" data-i18n="room.copy">Sao chép mã</button>
-      </div>
-    </section>
-
-    <div class="demo reveal" aria-hidden="true">
-      <div class="top">
-        <span class="chip"><i></i><span data-i18n="demo.sync">Tự khớp · tự đổi độ trễ theo 3 đoạn phim</span></span>
-        <span class="chip" data-i18n="demo.room">Phòng K7P2QD · 3 người</span>
-      </div>
-      <div class="line" data-i18n="demo.sub">Phụ đề tự khớp với lời thoại.</div>
-      <div class="bar">
-        <svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="#fff"/><rect x="14" y="5" width="4" height="14" rx="1" fill="#fff"/></svg>
-        <div class="track"><b></b><u style="left:31%"></u><u style="left:67%"></u></div>
-      </div>
+  <nav class="nav">
+    <a class="brand" href="#top"><img src="icon.png" alt=""><b>WiS</b><span>TV</span></a>
+    <div class="links">
+      <a href="#features" data-i18n="nav.features">Tính năng</a>
+      <a href="#download" data-i18n="nav.download">Tải về</a>
     </div>
-
-    <section id="features">
-      <div class="head reveal">
-        <h2 data-i18n="feat.title">Tính năng</h2>
-        <p data-i18n="feat.sub">Dùng tài khoản và addon Stremio bạn đang có, WiS TV thay phần giao diện và trình phát.</p>
-      </div>
-      <div class="features">
-        <article class="feat wide new reveal">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M6 15h5M13.5 15H18M6 11.5h3M11.5 11.5H18"/></svg></div>
-          <h3><span data-i18n="f.sync.title">Phụ đề tự khớp với phim</span><span class="tag new" data-i18n="kind.new">Mới</span></h3>
-          <p data-i18n="f.sync.desc">Chọn phụ đề từ addon, WiS TV so với phụ đề gốc gắn sẵn trong phim rồi tự đặt độ trễ và tốc độ khung hình. Không phải ngồi chỉnh từng giây.</p>
-          <ul>
-            <li data-i18n="f.sync.l1">Khớp ngay lúc mở phim, khoảng 1–2 giây, nhờ đọc mục lục phụ đề trong tệp MKV. Tệp khác vẫn tự khớp sau vài chục giây thoại.</li>
-            <li data-i18n="f.sync.l2">Tự đổi độ trễ theo từng đoạn phim khi phụ đề làm cho bản khác, ví dụ sub bản Netflix trên phim BluRay.</li>
-            <li data-i18n="f.sync.l3">Chạy cả với phim có phụ đề gốc dạng ảnh (PGS), và tự chọn bản phụ đề khớp nhất trong các bản addon trả về.</li>
-            <li data-i18n="f.sync.l4">Nhớ độ trễ cho từng phim và từng bản phụ đề; vẫn chỉnh tay được khi cần.</li>
-          </ul>
-        </article>
-
-        <article class="feat reveal">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 10.5 5h1L17 19M7.2 14h8.6"/><path d="M19.5 6v5"/></svg></div>
-          <h3 data-i18n="f.style.title">Kiểu phụ đề theo ý bạn</h3>
-          <p data-i18n="f.style.desc">Chọn font, cỡ chữ, đậm hoặc nghiêng, màu chữ, nền tối, viền, bóng chữ và vị trí. Xem trước ngay trong Cài đặt, áp dụng cho mọi phim, cả khi đang xem.</p>
-          <div class="sample" data-i18n="f.style.sample">Đây là phụ đề xem trước.</div>
-        </article>
-
-        <article class="feat wide reveal">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.6-3.3 3-5.2 6-5.2s5.4 1.9 6 5.2"/><circle cx="16.8" cy="9.5" r="2.5"/><path d="M16.5 14.4c2.3.2 4 1.8 4.5 4.6"/></svg></div>
-          <h3 data-i18n="f.together.title">Xem chung với bạn bè</h3>
-          <p data-i18n="f.together.desc">Mỗi người xem trên máy của mình mà vẫn cùng lúc: chủ phòng phát, dừng, tua, chọn tập và nguồn phim, cả phòng theo đúng từng giây.</p>
-          <ul>
-            <li data-i18n="f.together.l1">Tạo phòng ngay trong trình phát, gửi mã 6 ký tự hoặc link mời. Mở link là vào thẳng app.</li>
-            <li data-i18n="f.together.l2">Bạn bè không cần tài khoản Stremio vẫn vào được phòng.</li>
-            <li data-i18n="f.together.l3">Nhắn tin, thả cảm xúc, đặt mật khẩu phòng, trao quyền chủ phòng cho người khác.</li>
-            <li data-i18n="f.together.l4">Phụ đề, âm thanh và độ trễ theo chủ phòng; kiểu chữ phụ đề và âm lượng ai nấy tự chỉnh.</li>
-          </ul>
-        </article>
-
-        <article class="feat reveal">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><path d="M17 14v6M14 17h6"/></svg></div>
-          <h3 data-i18n="f.profiles.title">Hồ sơ cho cả nhà</h3>
-          <p data-i18n="f.profiles.desc">Một tài khoản Stremio, nhiều hồ sơ. Các hồ sơ dùng chung addon, mỗi hồ sơ có Thư viện, lịch sử xem và cài đặt phụ đề riêng, đồng bộ trên mọi máy. Khoá hồ sơ bằng mã PIN 6 số.</p>
-        </article>
-
-        <article class="feat reveal">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m10 8.5 5 3.5-5 3.5Z"/></svg></div>
-          <h3 data-i18n="f.formats.title">Phát mọi định dạng</h3>
-          <p data-i18n="f.formats.desc">Trình phát mpv chạy được MKV, HEVC, phụ đề và nhiều luồng âm thanh trong tệp. Nguồn torrent chạy ngay trên máy, không cần máy tính khác.</p>
-        </article>
-
-        <article class="feat reveal">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6v12l7-6Z"/><path d="M13 6v12l7-6Z"/></svg></div>
-          <h3 data-i18n="f.player.title">Trình phát tiện tay</h3>
-          <ul>
-            <li data-i18n="f.player.l1">Bỏ qua giới thiệu và tóm tắt, sang tập tiếp.</li>
-            <li data-i18n="f.player.l2">Đổi nguồn phát vẫn xem tiếp đúng chỗ đang xem.</li>
-            <li data-i18n="f.player.l3">Xem thu nhỏ, chỉnh tốc độ, khoá màn hình trên điện thoại.</li>
-            <li data-i18n="f.player.l4">Âm thanh 5.1 trộn về stereo cho tai nghe; Anime4K làm nét phim hoạt hình.</li>
-          </ul>
-        </article>
-
-        <article class="feat reveal">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8.5 20h7"/><circle cx="12" cy="10.2" r="1.3"/><path d="M12 6.6v.6M12 13.2v.6M8.4 10.2h.6M15 10.2h.6"/></svg></div>
-          <h3 data-i18n="f.tv.title">Android TV và chiếu màn hình</h3>
-          <ul>
-            <li data-i18n="f.tv.l1">Chạy trên Android TV, điều khiển cả app lẫn trình phát bằng nút D-pad của remote.</li>
-            <li data-i18n="f.tv.l2">Đăng nhập TV bằng cách quét mã QR với điện thoại.</li>
-            <li data-i18n="f.tv.l3">Chiếu phim từ điện thoại lên TV hoặc máy tính, chọn phụ đề, tập và nguồn ngay trên điện thoại.</li>
-          </ul>
-        </article>
-
-        <article class="feat wide reveal">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3.5v4M15 3.5v4M6.5 7.5h11v4a5.5 5.5 0 0 1-11 0Z"/><path d="M12 17v3.5"/></svg></div>
-          <h3 data-i18n="f.stremio.title">Dùng addon Stremio của bạn</h3>
-          <p data-i18n="f.stremio.desc">Đăng nhập bằng tài khoản Stremio: addon, Thư viện và tiến độ xem đồng bộ như bình thường. Chưa có tài khoản thì dùng thử ở chế độ khách.</p>
-          <ul>
-            <li data-i18n="f.stremio.l1">Cài, gỡ và sắp xếp addon ngay trong app.</li>
-            <li data-i18n="f.stremio.l2">Khám phá theo danh mục và thể loại, tìm phim và diễn viên, xem trailer.</li>
-            <li data-i18n="f.stremio.l3">Lịch phát phim bộ và thông báo khi có tập mới.</li>
-            <li data-i18n="f.stremio.l4">Tab Truyền hình cho các kênh IPTV từ danh sách M3U của bạn.</li>
-          </ul>
-        </article>
-
-        <article class="feat reveal">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg></div>
-          <h3 data-i18n="f.update.title">Luôn là bản mới</h3>
-          <p data-i18n="f.update.desc">Bản Windows tự cập nhật khi có bản mới. Phần giao diện mới được tải và dùng ngay, không cần cài lại app.</p>
-        </article>
-      </div>
-    </section>
-
-    <section id="download">
-      <div class="head reveal">
-        <h2 data-i18n="dl.title">Tải WiS TV</h2>
-        <p data-i18n="dl.sub">Chọn bản cho thiết bị của bạn. Nút tải luôn trỏ tới bản phát hành mới nhất.</p>
-      </div>
-    <div class="grid">
-      <article class="card reveal" data-tag="ios" data-ext=".ipa">
-        <h2><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.5 18.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>iPhone</h2>
-        <p data-i18n="ios.desc">Cài từ máy tính bằng Sideloadly với Apple ID miễn phí. Ký lại mỗi 7 ngày, app và dữ liệu vẫn giữ nguyên.</p>
-        <div class="meta" data-i18n="checking">Đang kiểm tra…</div>
-        <a class="btn" aria-disabled="true" data-i18n="ios.btn">Tải tệp .ipa</a>
-        <details>
-          <summary data-i18n="ios.how">Cách cài</summary>
-          <ol>
-            <li data-i18n="ios.s1">Trên máy tính, tải tệp .ipa ở trên và cài <a class="inline" href="https://sideloadly.io/" target="_blank" rel="noopener">Sideloadly</a>.</li>
-            <li data-i18n="ios.s2">Cắm iPhone vào máy tính, mở Sideloadly, kéo tệp .ipa vào, nhập Apple ID rồi bấm Start.</li>
-            <li data-i18n="ios.s3">Trên iPhone: Cài đặt → Cài đặt chung → Quản lý VPN &amp; thiết bị → chọn Apple ID của bạn → Tin cậy.</li>
-            <li data-i18n="ios.s4">iOS 16 trở lên: Cài đặt → Quyền riêng tư &amp; bảo mật → Chế độ nhà phát triển → Bật, rồi khởi động lại máy.</li>
-            <li data-i18n="ios.s5">Mỗi 7 ngày mở Sideloadly ký lại, hoặc bật tự làm mới để nó tự ký khi iPhone và máy tính chung Wi‑Fi.</li>
-          </ol>
-        </details>
-      </article>
-
-      <article class="card reveal" data-tag="windows" data-ext=".exe">
-        <h2><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 20h7M12 16.5V20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span data-i18n="win.title">Máy tính Windows</span></h2>
-        <p data-i18n="win.desc">Bộ cài cho Windows 10 và 11. App tự cập nhật khi có bản mới.</p>
-        <div class="meta" data-i18n="checking">Đang kiểm tra…</div>
-        <a class="btn" aria-disabled="true" data-i18n="win.btn">Tải bộ cài .exe</a>
-      </article>
-
-      <article class="card reveal" data-tag="android" data-ext=".apk">
-        <h2><svg viewBox="0 0 24 24"><path d="M5 10.5a7 7 0 0 1 14 0V18a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.5 4.5 9 7M16.5 4.5 15 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9.5" cy="11" r="1" fill="currentColor"/><circle cx="14.5" cy="11" r="1" fill="currentColor"/></svg><span data-i18n="android.title">Android và Android TV</span></h2>
-        <p data-i18n="android.desc">Cài thẳng tệp .apk trên điện thoại hoặc Android TV chạy Android 8 trở lên (64-bit), không cần máy tính và không phải ký lại. Lần đầu cài, cho phép trình duyệt cài ứng dụng không rõ nguồn.</p>
-        <div class="meta" data-i18n="checking">Đang kiểm tra…</div>
-        <a class="btn" aria-disabled="true" data-i18n="android.btn">Tải tệp .apk</a>
-      </article>
-
-      <article class="card reveal" data-tag="linux" data-ext=".deb">
-        <h2><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m7 9 3 2.5L7 14M12 14h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="linux.title">Máy tính Linux</span></h2>
-        <p data-i18n="linux.desc">Gói .deb cho Ubuntu 22.04 trở lên và Debian 12, tự cài kèm libmpv. Video phát trong một cửa sổ mpv riêng. Trang bản phát hành có thêm bản AppImage tự cập nhật.</p>
-        <div class="meta" data-i18n="checking">Đang kiểm tra…</div>
-        <a class="btn" aria-disabled="true" data-i18n="linux.btn">Tải gói .deb</a>
-      </article>
+    <div class="langs" role="group" data-i18n-aria="lang">
+      <button type="button" lang="vi" data-lang="vi">VI</button>
+      <button type="button" lang="en" data-lang="en">EN</button>
+      <button type="button" lang="zh-Hans" data-lang="zh">中文</button>
     </div>
-    </section>
+  </nav>
 
-    <footer data-i18n="footer">WiS TV dùng tài khoản và addon Stremio của bạn. Đăng nhập và xem phim trong app.</footer>
-    <p class="policy"><a href="https://github.com/WallisSkill/stremio-display#code-signing-policy">Code signing policy</a> · <a href="https://github.com/WallisSkill/stremio-display/blob/main/LICENSE">GPL-3.0</a></p>
+  <main id="top">
+    <div class="wrap">
+      <section class="invite" hidden>
+        <h2 data-i18n="room.title">Bạn được mời xem chung</h2>
+        <p data-i18n="room.desc">Mở WiS TV để vào phòng. Chưa có app thì tải ở bên dưới, cài xong mở lại link này.</p>
+        <b class="code"></b>
+        <div class="row">
+          <a class="btn" id="open-app" data-i18n="room.open">Mở trong app</a>
+          <button class="btn ghost" id="copy-code" type="button" data-i18n="room.copy">Sao chép mã</button>
+        </div>
+      </section>
+
+      <header class="hero">
+        <h1><span data-i18n="hero.t1">Addon Stremio của bạn.</span><span class="dim" data-i18n="hero.t2">Một nơi xem phim đẹp hơn.</span></h1>
+        <p class="body" data-i18n="hero.body">WiS TV dùng tài khoản, addon và thư viện Stremio bạn đang có, rồi thay phần giao diện và trình phát. Trên máy tính, điện thoại và TV.</p>
+        <div class="cta">
+          <a class="btn" href="#download" data-i18n="hero.cta">Tải về miễn phí</a>
+          <a class="more-link" href="#features" data-i18n="hero.more">Xem tính năng ›</a>
+        </div>
+        <p class="platforms">Windows · Android · Android TV · iPhone · Linux</p>
+      </header>
+
+      <div class="stage rv">
+        <div class="shot"><img src="shots/home.webp" width="2880" height="1800" alt="" data-i18n-alt="shot.home"></div>
+      </div>
+
+      <section class="feature" id="features">
+        <div class="rv">
+          <p class="eyebrow" data-i18n="sync.eyebrow">Mới</p>
+          <h2><span data-i18n="sync.t1">Phụ đề tự khớp với phim.</span><span class="dim" data-i18n="sync.t2">Không phải chỉnh từng giây.</span></h2>
+          <p class="body" data-i18n="sync.body">Chọn phụ đề từ addon, WiS TV đem so với phụ đề gốc gắn sẵn trong phim rồi tự đặt độ trễ và tốc độ khung hình. Phụ đề làm cho bản khác, như sub Netflix trên phim BluRay, được chỉnh theo từng đoạn.</p>
+        </div>
+        <div class="align rv" aria-hidden="true">
+          <div class="trk"><span class="lab" data-i18n="sync.ref">Phụ đề gốc trong phim</span><div class="bars ref"></div></div>
+          <div class="trk"><span class="lab" data-i18n="sync.add">Phụ đề từ addon</span><div class="bars add"><div class="part p1"></div><div class="part p2"></div><span class="cut"></span></div></div>
+          <div class="readout"><i></i><span data-i18n="sync.state">Đã khớp · độ trễ đổi theo 2 đoạn phim</span></div>
+        </div>
+        <ul class="facts">
+          <li class="rv"><b data-i18n="fact1.b">1–2 giây</b><span data-i18n="fact1.s">để khớp ngay lúc mở tệp MKV, nhờ đọc mục lục phụ đề trong tệp.</span></li>
+          <li class="rv"><b data-i18n="fact2.b">Từng đoạn</b><span data-i18n="fact2.s">độ trễ tự đổi khi phim và phụ đề lệch nhau khác nhau ở mỗi đoạn.</span></li>
+          <li class="rv"><b data-i18n="fact3.b">Cả phụ đề ảnh</b><span data-i18n="fact3.s">phim chỉ có phụ đề gốc dạng ảnh (PGS) cũng khớp được, và app chọn bản khớp nhất.</span></li>
+        </ul>
+      </section>
+
+      <section class="feature">
+        <div class="split">
+          <div class="rv">
+            <h2><span data-i18n="style.t1">Phụ đề trông</span><span data-i18n="style.t2">đúng ý bạn.</span></h2>
+            <p class="body" data-i18n="style.body">Font, cỡ chữ, màu, viền, bóng chữ và vị trí. Xem trước ngay trong Cài đặt, áp dụng cho mọi phim, đồng bộ theo hồ sơ trên mọi máy.</p>
+          </div>
+          <div class="shot rv"><img src="shots/subs.webp" width="1720" height="1278" alt="" data-i18n-alt="shot.subs" loading="lazy"></div>
+        </div>
+      </section>
+
+      <section class="feature">
+        <div class="split rev">
+          <div class="rv">
+            <h2><span data-i18n="tg.t1">Xem chung,</span><span class="dim" data-i18n="tg.t2">dù mỗi người một nơi.</span></h2>
+            <p class="body" data-i18n="tg.body">Tạo phòng ngay trong trình phát rồi gửi mã hoặc link mời. Chủ phòng phát, dừng, tua và chọn tập, cả phòng theo đúng từng giây. Bạn bè không cần tài khoản Stremio.</p>
+            <p class="inline" data-i18n="tg.inline">Nhắn tin · Thả cảm xúc · Mật khẩu phòng · Trao quyền chủ phòng</p>
+          </div>
+          <div class="room rv" aria-hidden="true">
+            <div class="code">K7P2QD</div>
+            <div class="people"><span class="faces"><i></i><i></i><i></i></span><span data-i18n="tg.watching">3 người đang xem</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="feature center">
+        <div class="rv">
+          <h2><span data-i18n="lib.t1">Addon và thư viện của bạn,</span><span class="dim" data-i18n="lib.t2">vẫn y nguyên.</span></h2>
+          <p class="body" data-i18n="lib.body">Đăng nhập bằng tài khoản Stremio: addon, Thư viện và tiến độ xem đồng bộ như bình thường. Khám phá theo danh mục, xem lịch phát phim bộ, nhận thông báo tập mới.</p>
+        </div>
+        <div class="shot wide-shot rv"><img src="shots/detail.webp" width="2880" height="1800" alt="" data-i18n-alt="shot.detail" loading="lazy"></div>
+      </section>
+
+      <section class="feature">
+        <div class="split">
+          <div class="rv">
+            <h2><span data-i18n="dev.t1">Máy tính, điện thoại,</span><span class="dim" data-i18n="dev.t2">và cả TV.</span></h2>
+            <p class="body" data-i18n="dev.body">Trên Android TV, cả app lẫn trình phát điều khiển bằng nút D-pad của remote. Đăng nhập TV bằng mã QR, chiếu phim từ điện thoại lên TV hoặc máy tính rồi chọn phụ đề, tập ngay trên điện thoại.</p>
+            <p class="inline">Windows · Android · Android TV · iPhone · Linux</p>
+          </div>
+          <div class="rv"><div class="phone"><img src="shots/mobile-home.webp" width="1170" height="2532" alt="" data-i18n-alt="shot.mobile" loading="lazy"></div></div>
+        </div>
+      </section>
+
+      <section class="feature">
+        <h2 class="rv" data-i18n="more.title">Và còn nữa.</h2>
+        <div class="extras">
+          <div class="rv"><h3 data-i18n="m1.t">Hồ sơ cho cả nhà</h3><p data-i18n="m1.p">Mỗi người một Thư viện, lịch sử xem và kiểu phụ đề riêng, khoá bằng mã PIN.</p></div>
+          <div class="rv"><h3 data-i18n="m2.t">Phát mọi định dạng</h3><p data-i18n="m2.p">MKV, HEVC, nhiều luồng âm thanh và phụ đề trong tệp.</p></div>
+          <div class="rv"><h3 data-i18n="m3.t">Torrent ngay trên máy</h3><p data-i18n="m3.p">Phát nguồn torrent mà không cần máy tính khác chạy kèm.</p></div>
+          <div class="rv"><h3 data-i18n="m4.t">Trình phát tiện tay</h3><p data-i18n="m4.p">Bỏ qua giới thiệu, sang tập tiếp, xem thu nhỏ; đổi nguồn vẫn xem tiếp đúng chỗ.</p></div>
+          <div class="rv"><h3 data-i18n="m5.t">Nghe rõ lời thoại</h3><p data-i18n="m5.p">Âm thanh 5.1 trộn về stereo cho tai nghe. Anime4K làm nét phim hoạt hình.</p></div>
+          <div class="rv"><h3 data-i18n="m6.t">Luôn là bản mới</h3><p data-i18n="m6.p">Bản Windows tự cập nhật; giao diện mới được tải và dùng ngay, không cần cài lại.</p></div>
+        </div>
+      </section>
+
+      <section id="download">
+        <div class="center rv">
+          <h2 data-i18n="dl.title">Tải WiS TV.</h2>
+          <p class="body" data-i18n="dl.sub">Miễn phí và mã nguồn mở. Chọn bản cho thiết bị của bạn, nút tải luôn trỏ tới bản phát hành mới nhất.</p>
+        </div>
+        <div class="grid">
+          <article class="card rv" data-tag="ios" data-ext=".ipa">
+            <h3><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 18.5h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>iPhone</h3>
+            <p data-i18n="ios.desc">Cài từ máy tính bằng Sideloadly với Apple ID miễn phí. Ký lại mỗi 7 ngày, app và dữ liệu vẫn giữ nguyên.</p>
+            <div class="meta" data-i18n="checking">Đang kiểm tra…</div>
+            <a class="btn" aria-disabled="true" data-i18n="ios.btn">Tải tệp .ipa</a>
+            <details>
+              <summary data-i18n="ios.how">Cách cài</summary>
+              <ol>
+                <li data-i18n="ios.s1">Trên máy tính, tải tệp .ipa ở trên và cài <a class="inline-link" href="https://sideloadly.io/" target="_blank" rel="noopener">Sideloadly</a>.</li>
+                <li data-i18n="ios.s2">Cắm iPhone vào máy tính, mở Sideloadly, kéo tệp .ipa vào, nhập Apple ID rồi bấm Start.</li>
+                <li data-i18n="ios.s3">Trên iPhone: Cài đặt → Cài đặt chung → Quản lý VPN &amp; thiết bị → chọn Apple ID của bạn → Tin cậy.</li>
+                <li data-i18n="ios.s4">iOS 16 trở lên: Cài đặt → Quyền riêng tư &amp; bảo mật → Chế độ nhà phát triển → Bật, rồi khởi động lại máy.</li>
+                <li data-i18n="ios.s5">Mỗi 7 ngày mở Sideloadly ký lại, hoặc bật tự làm mới để nó tự ký khi iPhone và máy tính chung Wi‑Fi.</li>
+              </ol>
+            </details>
+          </article>
+
+          <article class="card rv" data-tag="windows" data-ext=".exe">
+            <h3><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 20h7M12 16.5V20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span data-i18n="win.title">Windows</span></h3>
+            <p data-i18n="win.desc">Bộ cài cho Windows 10 và 11. App tự cập nhật khi có bản mới.</p>
+            <div class="meta" data-i18n="checking">Đang kiểm tra…</div>
+            <a class="btn" aria-disabled="true" data-i18n="win.btn">Tải bộ cài .exe</a>
+          </article>
+
+          <article class="card rv" data-tag="android" data-ext=".apk">
+            <h3><svg viewBox="0 0 24 24"><path d="M5 10.5a7 7 0 0 1 14 0V18a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7.5 4.5 9 7M16.5 4.5 15 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="9.5" cy="11" r="1" fill="currentColor"/><circle cx="14.5" cy="11" r="1" fill="currentColor"/></svg><span data-i18n="android.title">Android và Android TV</span></h3>
+            <p data-i18n="android.desc">Cài thẳng tệp .apk trên điện thoại hoặc Android TV chạy Android 8 trở lên (64-bit), không cần máy tính và không phải ký lại. Lần đầu cài, cho phép trình duyệt cài ứng dụng không rõ nguồn.</p>
+            <div class="meta" data-i18n="checking">Đang kiểm tra…</div>
+            <a class="btn" aria-disabled="true" data-i18n="android.btn">Tải tệp .apk</a>
+          </article>
+
+          <article class="card rv" data-tag="linux" data-ext=".deb">
+            <h3><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m7 9 3 2.5L7 14M12 14h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="linux.title">Linux</span></h3>
+            <p data-i18n="linux.desc">Gói .deb cho Ubuntu 22.04 trở lên và Debian 12, tự cài kèm libmpv. Video phát trong một cửa sổ mpv riêng. Trang bản phát hành có thêm bản AppImage tự cập nhật.</p>
+            <div class="meta" data-i18n="checking">Đang kiểm tra…</div>
+            <a class="btn" aria-disabled="true" data-i18n="linux.btn">Tải gói .deb</a>
+          </article>
+        </div>
+      </section>
+
+      <footer>
+        <p data-i18n="footer">WiS TV dùng tài khoản và addon Stremio của bạn. Đăng nhập và xem phim trong app.</p>
+        <p data-i18n="footnote">Ảnh trong trang là giao diện thật của WiS TV; phim trong ảnh là phim minh hoạ.</p>
+        <p><a href="https://github.com/WallisSkill/stremio-display#code-signing-policy">Code signing policy</a> · <a href="https://github.com/WallisSkill/stremio-display/blob/main/LICENSE">GPL-3.0</a></p>
+      </footer>
+    </div>
   </main>
 
   <script>
     (() => {
-      const items = [...document.querySelectorAll(".reveal")];
+      const cues = [[2, 6], [8, 12], [14, 17], [19, 25], [27, 31], [34, 38], [40, 44], [46, 51], [53, 55], [58, 63], [65, 69], [71, 74], [76, 82], [84, 88], [90, 94], [96, 99]];
+      const bar = ([a, b]) => { const i = document.createElement("i"); i.style.left = `${a}%`; i.style.width = `${b - a}%`; return i; };
+      document.querySelector(".bars.ref").append(...cues.map(bar));
+      document.querySelector(".align .p1").append(...cues.filter(([a]) => a < 56).map(bar));
+      document.querySelector(".align .p2").append(...cues.filter(([a]) => a >= 56).map(bar));
+      const nav = document.querySelector(".nav");
+      const edge = () => nav.classList.toggle("scrolled", scrollY > 8);
+      addEventListener("scroll", edge, { passive: true });
+      edge();
+      const items = [...document.querySelectorAll(".rv")];
       if (!document.documentElement.classList.contains("anim")) {
         items.forEach((n) => n.classList.add("in"));
         return;
       }
-      for (const group of document.querySelectorAll(".features, .grid")) {
-        [...group.children].forEach((n, i) => n.style.setProperty("--d", `${(i % 3) * 90}ms`));
+      for (const group of document.querySelectorAll(".facts, .extras, .grid")) {
+        [...group.children].forEach((n, i) => n.style.setProperty("--d", `${(i % 3) * 110}ms`));
       }
       const seen = new IntersectionObserver((entries) => {
         for (const e of entries) {
@@ -370,84 +382,67 @@
           e.target.classList.add("in");
           seen.unobserve(e.target);
         }
-      }, { rootMargin: "0px 0px -8% 0px", threshold: 0.12 });
+      }, { rootMargin: "0px 0px -10% 0px", threshold: 0.15 });
       items.forEach((n) => seen.observe(n));
-      setTimeout(() => items.forEach((n) => { if (n.getBoundingClientRect().top < innerHeight) n.classList.add("in"); }), 1500);
-      if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
-      document.addEventListener("pointermove", (e) => {
-        const box = e.target.closest?.(".card, .feat");
-        if (!box) return;
-        const r = box.getBoundingClientRect();
-        box.style.setProperty("--mx", `${e.clientX - r.left}px`);
-        box.style.setProperty("--my", `${e.clientY - r.top}px`);
-      }, { passive: true });
-      const demo = document.querySelector(".demo");
-      demo.addEventListener("pointermove", (e) => {
-        const r = demo.getBoundingClientRect();
-        const x = (e.clientX - r.left) / r.width - 0.5;
-        const y = (e.clientY - r.top) / r.height - 0.5;
-        demo.classList.add("tilting");
-        demo.style.setProperty("--ry", `${(x * 7).toFixed(2)}deg`);
-        demo.style.setProperty("--rx", `${(-y * 6).toFixed(2)}deg`);
-      });
-      demo.addEventListener("pointerleave", () => {
-        demo.classList.remove("tilting");
-        demo.style.setProperty("--ry", "0deg");
-        demo.style.setProperty("--rx", "0deg");
-      });
     })();
 
     const DICT = {
       vi: {
         title: "WiS TV · Xem phim với addon Stremio",
         lang: "Ngôn ngữ",
-        tagline: "Xem phim từ tài khoản Stremio của bạn trên máy tính, điện thoại và TV. Phát được mọi định dạng, tự chạy torrent ngay trên máy, phụ đề tự khớp với phim.",
-        "cta.download": "Tải về",
-        "cta.features": "Xem tính năng",
-        "demo.sync": "Tự khớp · tự đổi độ trễ theo 3 đoạn phim",
-        "demo.room": "Phòng K7P2QD · 3 người",
-        "demo.sub": "Phụ đề tự khớp với lời thoại.",
-        "feat.title": "Tính năng",
-        "feat.sub": "Dùng tài khoản và addon Stremio bạn đang có, WiS TV thay phần giao diện và trình phát.",
-        "f.sync.title": "Phụ đề tự khớp với phim",
-        "f.sync.desc": "Chọn phụ đề từ addon, WiS TV so với phụ đề gốc gắn sẵn trong phim rồi tự đặt độ trễ và tốc độ khung hình. Không phải ngồi chỉnh từng giây.",
-        "f.sync.l1": "Khớp ngay lúc mở phim, khoảng 1–2 giây, nhờ đọc mục lục phụ đề trong tệp MKV. Tệp khác vẫn tự khớp sau vài chục giây thoại.",
-        "f.sync.l2": "Tự đổi độ trễ theo từng đoạn phim khi phụ đề làm cho bản khác, ví dụ sub bản Netflix trên phim BluRay.",
-        "f.sync.l3": "Chạy cả với phim có phụ đề gốc dạng ảnh (PGS), và tự chọn bản phụ đề khớp nhất trong các bản addon trả về.",
-        "f.sync.l4": "Nhớ độ trễ cho từng phim và từng bản phụ đề; vẫn chỉnh tay được khi cần.",
-        "f.style.title": "Kiểu phụ đề theo ý bạn",
-        "f.style.desc": "Chọn font, cỡ chữ, đậm hoặc nghiêng, màu chữ, nền tối, viền, bóng chữ và vị trí. Xem trước ngay trong Cài đặt, áp dụng cho mọi phim, cả khi đang xem.",
-        "f.style.sample": "Đây là phụ đề xem trước.",
-        "f.together.title": "Xem chung với bạn bè",
-        "f.together.desc": "Mỗi người xem trên máy của mình mà vẫn cùng lúc: chủ phòng phát, dừng, tua, chọn tập và nguồn phim, cả phòng theo đúng từng giây.",
-        "f.together.l1": "Tạo phòng ngay trong trình phát, gửi mã 6 ký tự hoặc link mời. Mở link là vào thẳng app.",
-        "f.together.l2": "Bạn bè không cần tài khoản Stremio vẫn vào được phòng.",
-        "f.together.l3": "Nhắn tin, thả cảm xúc, đặt mật khẩu phòng, trao quyền chủ phòng cho người khác.",
-        "f.together.l4": "Phụ đề, âm thanh và độ trễ theo chủ phòng; kiểu chữ phụ đề và âm lượng ai nấy tự chỉnh.",
-        "f.profiles.title": "Hồ sơ cho cả nhà",
-        "f.profiles.desc": "Một tài khoản Stremio, nhiều hồ sơ. Các hồ sơ dùng chung addon, mỗi hồ sơ có Thư viện, lịch sử xem và cài đặt phụ đề riêng, đồng bộ trên mọi máy. Khoá hồ sơ bằng mã PIN 6 số.",
-        "f.formats.title": "Phát mọi định dạng",
-        "f.formats.desc": "Trình phát mpv chạy được MKV, HEVC, phụ đề và nhiều luồng âm thanh trong tệp. Nguồn torrent chạy ngay trên máy, không cần máy tính khác.",
-        "f.player.title": "Trình phát tiện tay",
-        "f.player.l1": "Bỏ qua giới thiệu và tóm tắt, sang tập tiếp.",
-        "f.player.l2": "Đổi nguồn phát vẫn xem tiếp đúng chỗ đang xem.",
-        "f.player.l3": "Xem thu nhỏ, chỉnh tốc độ, khoá màn hình trên điện thoại.",
-        "f.player.l4": "Âm thanh 5.1 trộn về stereo cho tai nghe; Anime4K làm nét phim hoạt hình.",
-        "f.tv.title": "Android TV và chiếu màn hình",
-        "f.tv.l1": "Chạy trên Android TV, điều khiển cả app lẫn trình phát bằng nút D-pad của remote.",
-        "f.tv.l2": "Đăng nhập TV bằng cách quét mã QR với điện thoại.",
-        "f.tv.l3": "Chiếu phim từ điện thoại lên TV hoặc máy tính, chọn phụ đề, tập và nguồn ngay trên điện thoại.",
-        "f.stremio.title": "Dùng addon Stremio của bạn",
-        "f.stremio.desc": "Đăng nhập bằng tài khoản Stremio: addon, Thư viện và tiến độ xem đồng bộ như bình thường. Chưa có tài khoản thì dùng thử ở chế độ khách.",
-        "f.stremio.l1": "Cài, gỡ và sắp xếp addon ngay trong app.",
-        "f.stremio.l2": "Khám phá theo danh mục và thể loại, tìm phim và diễn viên, xem trailer.",
-        "f.stremio.l3": "Lịch phát phim bộ và thông báo khi có tập mới.",
-        "f.stremio.l4": "Tab Truyền hình cho các kênh IPTV từ danh sách M3U của bạn.",
-        "f.update.title": "Luôn là bản mới",
-        "f.update.desc": "Bản Windows tự cập nhật khi có bản mới. Phần giao diện mới được tải và dùng ngay, không cần cài lại app.",
-        "dl.title": "Tải WiS TV",
-        "dl.sub": "Chọn bản cho thiết bị của bạn. Nút tải luôn trỏ tới bản phát hành mới nhất.",
-        "android.title": "Android và Android TV",
+        "nav.features": "Tính năng",
+        "nav.download": "Tải về",
+        "hero.t1": "Addon Stremio của bạn.",
+        "hero.t2": "Một nơi xem phim đẹp hơn.",
+        "hero.body": "WiS TV dùng tài khoản, addon và thư viện Stremio bạn đang có, rồi thay phần giao diện và trình phát. Trên máy tính, điện thoại và TV.",
+        "hero.cta": "Tải về miễn phí",
+        "hero.more": "Xem tính năng ›",
+        "shot.home": "Trang chủ WiS TV trên máy tính",
+        "shot.subs": "Cài đặt kiểu phụ đề với ô xem trước",
+        "shot.detail": "Trang phim bộ trong WiS TV",
+        "shot.mobile": "WiS TV trên điện thoại",
+        "sync.eyebrow": "Mới",
+        "sync.t1": "Phụ đề tự khớp với phim.",
+        "sync.t2": "Không phải chỉnh từng giây.",
+        "sync.body": "Chọn phụ đề từ addon, WiS TV đem so với phụ đề gốc gắn sẵn trong phim rồi tự đặt độ trễ và tốc độ khung hình. Phụ đề làm cho bản khác, như sub Netflix trên phim BluRay, được chỉnh theo từng đoạn.",
+        "sync.ref": "Phụ đề gốc trong phim",
+        "sync.add": "Phụ đề từ addon",
+        "sync.state": "Đã khớp · độ trễ đổi theo 2 đoạn phim",
+        "fact1.b": "1–2 giây",
+        "fact1.s": "để khớp ngay lúc mở tệp MKV, nhờ đọc mục lục phụ đề trong tệp.",
+        "fact2.b": "Từng đoạn",
+        "fact2.s": "độ trễ tự đổi khi phim và phụ đề lệch nhau khác nhau ở mỗi đoạn.",
+        "fact3.b": "Cả phụ đề ảnh",
+        "fact3.s": "phim chỉ có phụ đề gốc dạng ảnh (PGS) cũng khớp được, và app chọn bản khớp nhất.",
+        "style.t1": "Phụ đề trông",
+        "style.t2": "đúng ý bạn.",
+        "style.body": "Font, cỡ chữ, màu, viền, bóng chữ và vị trí. Xem trước ngay trong Cài đặt, áp dụng cho mọi phim, đồng bộ theo hồ sơ trên mọi máy.",
+        "tg.t1": "Xem chung,",
+        "tg.t2": "dù mỗi người một nơi.",
+        "tg.body": "Tạo phòng ngay trong trình phát rồi gửi mã hoặc link mời. Chủ phòng phát, dừng, tua và chọn tập, cả phòng theo đúng từng giây. Bạn bè không cần tài khoản Stremio.",
+        "tg.inline": "Nhắn tin · Thả cảm xúc · Mật khẩu phòng · Trao quyền chủ phòng",
+        "tg.watching": "3 người đang xem",
+        "lib.t1": "Addon và thư viện của bạn,",
+        "lib.t2": "vẫn y nguyên.",
+        "lib.body": "Đăng nhập bằng tài khoản Stremio: addon, Thư viện và tiến độ xem đồng bộ như bình thường. Khám phá theo danh mục, xem lịch phát phim bộ, nhận thông báo tập mới.",
+        "dev.t1": "Máy tính, điện thoại,",
+        "dev.t2": "và cả TV.",
+        "dev.body": "Trên Android TV, cả app lẫn trình phát điều khiển bằng nút D-pad của remote. Đăng nhập TV bằng mã QR, chiếu phim từ điện thoại lên TV hoặc máy tính rồi chọn phụ đề, tập ngay trên điện thoại.",
+        "more.title": "Và còn nữa.",
+        "m1.t": "Hồ sơ cho cả nhà",
+        "m1.p": "Mỗi người một Thư viện, lịch sử xem và kiểu phụ đề riêng, khoá bằng mã PIN.",
+        "m2.t": "Phát mọi định dạng",
+        "m2.p": "MKV, HEVC, nhiều luồng âm thanh và phụ đề trong tệp.",
+        "m3.t": "Torrent ngay trên máy",
+        "m3.p": "Phát nguồn torrent mà không cần máy tính khác chạy kèm.",
+        "m4.t": "Trình phát tiện tay",
+        "m4.p": "Bỏ qua giới thiệu, sang tập tiếp, xem thu nhỏ; đổi nguồn vẫn xem tiếp đúng chỗ.",
+        "m5.t": "Nghe rõ lời thoại",
+        "m5.p": "Âm thanh 5.1 trộn về stereo cho tai nghe. Anime4K làm nét phim hoạt hình.",
+        "m6.t": "Luôn là bản mới",
+        "m6.p": "Bản Windows tự cập nhật; giao diện mới được tải và dùng ngay, không cần cài lại.",
+        "dl.title": "Tải WiS TV.",
+        "dl.sub": "Miễn phí và mã nguồn mở. Chọn bản cho thiết bị của bạn, nút tải luôn trỏ tới bản phát hành mới nhất.",
         "ios.desc": "Cài từ máy tính bằng Sideloadly với Apple ID miễn phí. Ký lại mỗi 7 ngày, app và dữ liệu vẫn giữ nguyên.",
         "ios.btn": "Tải tệp .ipa",
         "ios.how": "Cách cài",
@@ -456,15 +451,17 @@
         "ios.s3": "Trên iPhone: Cài đặt → Cài đặt chung → Quản lý VPN & thiết bị → chọn Apple ID của bạn → Tin cậy.",
         "ios.s4": "iOS 16 trở lên: Cài đặt → Quyền riêng tư & bảo mật → Chế độ nhà phát triển → Bật, rồi khởi động lại máy.",
         "ios.s5": "Mỗi 7 ngày mở Sideloadly ký lại, hoặc bật tự làm mới để nó tự ký khi iPhone và máy tính chung Wi‑Fi.",
-        "win.title": "Máy tính Windows",
+        "win.title": "Windows",
         "win.desc": "Bộ cài cho Windows 10 và 11. App tự cập nhật khi có bản mới.",
         "win.btn": "Tải bộ cài .exe",
+        "android.title": "Android và Android TV",
         "android.desc": "Cài thẳng tệp .apk trên điện thoại hoặc Android TV chạy Android 8 trở lên (64-bit), không cần máy tính và không phải ký lại. Lần đầu cài, cho phép trình duyệt cài ứng dụng không rõ nguồn.",
         "android.btn": "Tải tệp .apk",
-        "linux.title": "Máy tính Linux",
+        "linux.title": "Linux",
         "linux.desc": "Gói .deb cho Ubuntu 22.04 trở lên và Debian 12, tự cài kèm libmpv. Video phát trong một cửa sổ mpv riêng. Trang bản phát hành có thêm bản AppImage tự cập nhật.",
         "linux.btn": "Tải gói .deb",
         footer: "WiS TV dùng tài khoản và addon Stremio của bạn. Đăng nhập và xem phim trong app.",
+        footnote: "Ảnh trong trang là giao diện thật của WiS TV; phim trong ảnh là phim minh hoạ.",
         checking: "Đang kiểm tra…",
         soon: "Sắp có",
         failed: "Không kiểm tra được, thử tải lại trang",
@@ -488,53 +485,59 @@
       en: {
         title: "WiS TV · Watch with your Stremio add-ons",
         lang: "Language",
-        tagline: "Watch from your Stremio account on your computer, phone and TV. Plays every format, runs torrents right on the device, and syncs subtitles to the film by itself.",
-        "cta.download": "Download",
-        "cta.features": "See the features",
-        "demo.sync": "Auto-sync · delay follows 3 parts of the film",
-        "demo.room": "Room K7P2QD · 3 people",
-        "demo.sub": "Subtitles line up with the dialogue.",
-        "feat.title": "Features",
-        "feat.sub": "Uses the Stremio account and add-ons you already have; WiS TV replaces the interface and the player.",
-        "f.sync.title": "Subtitles that sync to the film",
-        "f.sync.desc": "Pick subtitles from an add-on and WiS TV compares them with the subtitles built into the film, then sets the delay and frame rate for you. No more nudging second by second.",
-        "f.sync.l1": "Syncs as the film opens, in about 1–2 seconds, by reading the subtitle index inside MKV files. Other files still sync after a few dozen seconds of dialogue.",
-        "f.sync.l2": "Changes the delay part by part when the subtitles were made for another cut, such as Netflix subtitles on a BluRay film.",
-        "f.sync.l3": "Works with films whose own subtitles are images (PGS), and picks the best-timed subtitles among those the add-ons return.",
-        "f.sync.l4": "Remembers the delay for each film and each subtitle file; you can still adjust it by hand.",
-        "f.style.title": "Subtitle style your way",
-        "f.style.desc": "Choose the font, size, bold or italic, text colour, dark box, outline, shadow and position. Preview it right in Settings; it applies to every film, even while one plays.",
-        "f.style.sample": "This is a subtitle preview.",
-        "f.together.title": "Watch together with friends",
-        "f.together.desc": "Everyone watches on their own device, at the same moment: the host plays, pauses, seeks and picks the episode and source, and the room follows to the second.",
-        "f.together.l1": "Create a room from the player and send the 6-character code or an invite link. The link opens the app straight away.",
-        "f.together.l2": "Friends can join without a Stremio account.",
-        "f.together.l3": "Chat, send reactions, set a room password, hand the host role to someone else.",
-        "f.together.l4": "Subtitles, audio and delay follow the host; subtitle style and volume stay up to each viewer.",
-        "f.profiles.title": "Profiles for the whole family",
-        "f.profiles.desc": "One Stremio account, several profiles. Profiles share add-ons; each has its own Library, watch history and subtitle settings, synced on every device. Lock a profile with a 6-digit PIN.",
-        "f.formats.title": "Plays every format",
-        "f.formats.desc": "The mpv player handles MKV, HEVC, and the subtitles and audio tracks inside the file. Torrent sources run right on the device, with no other computer needed.",
-        "f.player.title": "A handy player",
-        "f.player.l1": "Skip the intro and the recap, move on to the next episode.",
-        "f.player.l2": "Switch sources and carry on from the same moment.",
-        "f.player.l3": "Picture-in-picture, playback speed, and a screen lock on phones.",
-        "f.player.l4": "5.1 audio mixed down to stereo for headphones; Anime4K sharpening for animation.",
-        "f.tv.title": "Android TV and casting",
-        "f.tv.l1": "Runs on Android TV; the D-pad on the remote drives both the app and the player.",
-        "f.tv.l2": "Sign in on the TV by scanning a QR code with your phone.",
-        "f.tv.l3": "Cast a film from your phone to a TV or a computer and pick subtitles, episodes and sources on the phone.",
-        "f.stremio.title": "Your Stremio add-ons",
-        "f.stremio.desc": "Sign in with your Stremio account: add-ons, Library and watch progress sync as usual. No account? Try it as a guest.",
-        "f.stremio.l1": "Install, remove and reorder add-ons inside the app.",
-        "f.stremio.l2": "Discover by catalog and genre, search films and actors, watch trailers.",
-        "f.stremio.l3": "A calendar of upcoming episodes and alerts when a new one is out.",
-        "f.stremio.l4": "A TV tab for IPTV channels from your own M3U list.",
-        "f.update.title": "Always up to date",
-        "f.update.desc": "The Windows app updates itself when a new version is out. New interface versions download and apply at once, with no reinstall.",
-        "dl.title": "Download WiS TV",
-        "dl.sub": "Pick the version for your device. Each button points at the latest release.",
-        "android.title": "Android and Android TV",
+        "nav.features": "Features",
+        "nav.download": "Download",
+        "hero.t1": "Your Stremio add-ons.",
+        "hero.t2": "A better place to watch.",
+        "hero.body": "WiS TV uses the Stremio account, add-ons and library you already have, and replaces the interface and the player. On your computer, phone and TV.",
+        "hero.cta": "Download free",
+        "hero.more": "See the features ›",
+        "shot.home": "The WiS TV home screen on a computer",
+        "shot.subs": "Subtitle style settings with a live preview",
+        "shot.detail": "A series page in WiS TV",
+        "shot.mobile": "WiS TV on a phone",
+        "sync.eyebrow": "New",
+        "sync.t1": "Subtitles that sync to the film.",
+        "sync.t2": "No more nudging by the second.",
+        "sync.body": "Pick subtitles from an add-on and WiS TV compares them with the subtitles built into the film, then sets the delay and frame rate for you. Subtitles made for another cut, like Netflix subtitles on a BluRay film, are adjusted part by part.",
+        "sync.ref": "The film's own subtitles",
+        "sync.add": "Add-on subtitles",
+        "sync.state": "Synced · the delay follows 2 parts of the film",
+        "fact1.b": "1–2 seconds",
+        "fact1.s": "to sync as an MKV file opens, by reading the subtitle index inside it.",
+        "fact2.b": "Part by part",
+        "fact2.s": "the delay changes by itself when the film and subtitles drift differently in each part.",
+        "fact3.b": "Image subtitles too",
+        "fact3.s": "films whose own subtitles are images (PGS) sync as well, and the app picks the best-timed file.",
+        "style.t1": "Subtitles that look",
+        "style.t2": "the way you like.",
+        "style.body": "Font, size, colour, outline, shadow and position. Preview it right in Settings; it applies to every film and follows your profile on every device.",
+        "tg.t1": "Watch together,",
+        "tg.t2": "wherever everyone is.",
+        "tg.body": "Create a room from the player and send the code or an invite link. The host plays, pauses, seeks and picks the episode, and the room follows to the second. Friends don't need a Stremio account.",
+        "tg.inline": "Chat · Reactions · Room password · Hand over the host role",
+        "tg.watching": "3 people watching",
+        "lib.t1": "Your add-ons and library,",
+        "lib.t2": "right where they were.",
+        "lib.body": "Sign in with your Stremio account: add-ons, Library and watch progress sync as usual. Browse catalogs, follow a calendar of upcoming episodes and get alerts when new ones arrive.",
+        "dev.t1": "Computer, phone,",
+        "dev.t2": "and TV.",
+        "dev.body": "On Android TV, the D-pad on the remote drives both the app and the player. Sign in on the TV with a QR code, cast from your phone to a TV or a computer, and pick subtitles and episodes on the phone.",
+        "more.title": "And more.",
+        "m1.t": "Profiles for the family",
+        "m1.p": "Each person gets their own Library, history and subtitle style, locked with a PIN.",
+        "m2.t": "Plays every format",
+        "m2.p": "MKV, HEVC, and the audio tracks and subtitles inside the file.",
+        "m3.t": "Torrents on the device",
+        "m3.p": "Plays torrent sources with no other computer running alongside.",
+        "m4.t": "A handy player",
+        "m4.p": "Skip intros, jump to the next episode, picture-in-picture; switch sources and keep your place.",
+        "m5.t": "Clear dialogue",
+        "m5.p": "5.1 audio mixed down to stereo for headphones. Anime4K sharpens animation.",
+        "m6.t": "Always up to date",
+        "m6.p": "The Windows app updates itself; new interface versions apply at once, with no reinstall.",
+        "dl.title": "Download WiS TV.",
+        "dl.sub": "Free and open source. Pick the version for your device; each button points at the latest release.",
         "ios.desc": "Install from a computer with Sideloadly and a free Apple ID. Re-sign every 7 days; the app and its data stay.",
         "ios.btn": "Download the .ipa",
         "ios.how": "How to install",
@@ -543,15 +546,17 @@
         "ios.s3": "On the iPhone: Settings → General → VPN & Device Management → choose your Apple ID → Trust.",
         "ios.s4": "iOS 16 or later: Settings → Privacy & Security → Developer Mode → On, then restart the phone.",
         "ios.s5": "Every 7 days, re-sign in Sideloadly, or turn on auto-refresh so it signs again whenever the iPhone and the computer share Wi‑Fi.",
-        "win.title": "Windows PC",
+        "win.title": "Windows",
         "win.desc": "Installer for Windows 10 and 11. The app updates itself when a new version is out.",
         "win.btn": "Download the .exe installer",
+        "android.title": "Android and Android TV",
         "android.desc": "Install the .apk straight on an Android 8 or later phone or Android TV (64-bit), with no computer and no re-signing. The first time, allow the browser to install unknown apps.",
         "android.btn": "Download the .apk",
-        "linux.title": "Linux PC",
+        "linux.title": "Linux",
         "linux.desc": "A .deb package for Ubuntu 22.04 or later and Debian 12 that installs libmpv with it. Video plays in a separate mpv window. The releases page also has a self-updating AppImage.",
         "linux.btn": "Download the .deb package",
         footer: "WiS TV uses your Stremio account and add-ons. Sign in and watch inside the app.",
+        footnote: "The pictures on this page show the real WiS TV interface; the films in them are made up.",
         checking: "Checking…",
         soon: "Coming soon",
         failed: "Couldn't check. Try reloading the page.",
@@ -575,53 +580,59 @@
       zh: {
         title: "WiS TV · 用 Stremio 插件看片",
         lang: "语言",
-        tagline: "在电脑、手机和电视上用你的 Stremio 账号看片。支持所有格式，在设备上直接运行种子，字幕自动与影片对齐。",
-        "cta.download": "下载",
-        "cta.features": "查看功能",
-        "demo.sync": "自动同步 · 延迟随影片 3 个片段自动调整",
-        "demo.room": "房间 K7P2QD · 3 人",
-        "demo.sub": "字幕与对白自动对齐。",
-        "feat.title": "功能",
-        "feat.sub": "沿用你现有的 Stremio 账号和插件，WiS TV 替换的是界面和播放器。",
-        "f.sync.title": "字幕自动与影片同步",
-        "f.sync.desc": "选择插件提供的字幕后，WiS TV 会与影片自带的字幕比对，自动设置延迟和帧率。不用再一秒一秒地手动调整。",
-        "f.sync.l1": "打开影片时即完成同步，约 1–2 秒，靠读取 MKV 文件中的字幕索引。其他文件在几十秒对白后也会自动同步。",
-        "f.sync.l2": "字幕来自其他版本时（例如 Netflix 字幕配 BluRay 影片），按片段分别调整延迟。",
-        "f.sync.l3": "影片自带图形字幕（PGS）时同样可用，并会在插件返回的字幕中挑出最吻合的一份。",
-        "f.sync.l4": "为每部影片和每份字幕记住延迟；需要时仍可手动调整。",
-        "f.style.title": "随心设置字幕样式",
-        "f.style.desc": "可选字体、字号、粗体或斜体、文字颜色、深色底、描边、阴影和位置。在设置中即可预览，适用于所有影片，播放中也会生效。",
-        "f.style.sample": "这是字幕预览。",
-        "f.together.title": "和朋友一起看",
-        "f.together.desc": "每个人在自己的设备上同时观看：房主控制播放、暂停、跳转、选集和片源，全房间精确到秒同步。",
-        "f.together.l1": "在播放器中创建房间，发送 6 位房间码或邀请链接。打开链接即直接进入应用。",
-        "f.together.l2": "朋友不需要 Stremio 账号也能加入房间。",
-        "f.together.l3": "聊天、发送表情、设置房间密码、把房主身份转交给他人。",
-        "f.together.l4": "字幕、音轨和延迟跟随房主；字幕样式和音量各人自行调整。",
-        "f.profiles.title": "全家共用的个人档案",
-        "f.profiles.desc": "一个 Stremio 账号，多个档案。档案共用插件，各自拥有片库、观看记录和字幕设置，并在所有设备间同步。可用 6 位 PIN 锁定档案。",
-        "f.formats.title": "支持所有格式",
-        "f.formats.desc": "mpv 播放器支持 MKV、HEVC 以及文件内的字幕和多条音轨。种子片源直接在设备上运行，无需另一台电脑。",
-        "f.player.title": "顺手的播放器",
-        "f.player.l1": "跳过片头和前情提要，进入下一集。",
-        "f.player.l2": "切换片源后从同一位置继续播放。",
-        "f.player.l3": "画中画、播放速度，手机上还可锁定屏幕。",
-        "f.player.l4": "5.1 声道混音为立体声，适合耳机；Anime4K 让动画更清晰。",
-        "f.tv.title": "Android TV 与投屏",
-        "f.tv.l1": "可在 Android TV 上运行，用遥控器方向键操作应用和播放器。",
-        "f.tv.l2": "用手机扫描二维码即可在电视上登录。",
-        "f.tv.l3": "把影片从手机投到电视或电脑，并在手机上选择字幕、剧集和片源。",
-        "f.stremio.title": "使用你的 Stremio 插件",
-        "f.stremio.desc": "用 Stremio 账号登录：插件、片库和观看进度照常同步。没有账号？可以先以访客身份试用。",
-        "f.stremio.l1": "在应用内安装、移除和排序插件。",
-        "f.stremio.l2": "按目录和类型发现内容，搜索影片和演员，观看预告片。",
-        "f.stremio.l3": "剧集播出日历，新集上线时提醒。",
-        "f.stremio.l4": "电视标签页显示你自己的 M3U 列表中的 IPTV 频道。",
-        "f.update.title": "始终保持最新",
-        "f.update.desc": "Windows 版在有新版本时自动更新。新版界面下载后立即生效，无需重新安装。",
-        "dl.title": "下载 WiS TV",
-        "dl.sub": "选择适合你设备的版本。下载按钮始终指向最新发布版本。",
-        "android.title": "Android 与 Android TV",
+        "nav.features": "功能",
+        "nav.download": "下载",
+        "hero.t1": "你的 Stremio 插件。",
+        "hero.t2": "更好的观看体验。",
+        "hero.body": "WiS TV 沿用你现有的 Stremio 账号、插件和片库，替换的是界面和播放器。电脑、手机和电视都能用。",
+        "hero.cta": "免费下载",
+        "hero.more": "查看功能 ›",
+        "shot.home": "电脑上的 WiS TV 首页",
+        "shot.subs": "带实时预览的字幕样式设置",
+        "shot.detail": "WiS TV 中的剧集页面",
+        "shot.mobile": "手机上的 WiS TV",
+        "sync.eyebrow": "新功能",
+        "sync.t1": "字幕自动与影片同步。",
+        "sync.t2": "不用再一秒一秒地调。",
+        "sync.body": "选择插件提供的字幕后，WiS TV 会与影片自带的字幕比对，自动设置延迟和帧率。为其他版本制作的字幕（例如 Netflix 字幕配 BluRay 影片）会按片段分别调整。",
+        "sync.ref": "影片自带字幕",
+        "sync.add": "插件字幕",
+        "sync.state": "已同步 · 延迟随影片 2 个片段调整",
+        "fact1.b": "1–2 秒",
+        "fact1.s": "打开 MKV 文件时即完成同步，靠读取文件内的字幕索引。",
+        "fact2.b": "逐段调整",
+        "fact2.s": "影片与字幕在不同片段偏差不同时，延迟会自动改变。",
+        "fact3.b": "图形字幕也行",
+        "fact3.s": "影片只有图形字幕（PGS）时同样可以同步，并自动挑出最吻合的字幕。",
+        "style.t1": "字幕样式，",
+        "style.t2": "随你喜欢。",
+        "style.body": "字体、字号、颜色、描边、阴影和位置。在设置中即可预览，适用于所有影片，并随档案在所有设备上同步。",
+        "tg.t1": "一起看，",
+        "tg.t2": "不论身在何处。",
+        "tg.body": "在播放器中创建房间，发送房间码或邀请链接。房主控制播放、暂停、跳转和选集，全房间精确到秒同步。朋友无需 Stremio 账号。",
+        "tg.inline": "聊天 · 表情 · 房间密码 · 转交房主",
+        "tg.watching": "3 人正在观看",
+        "lib.t1": "你的插件和片库，",
+        "lib.t2": "原样都在。",
+        "lib.body": "用 Stremio 账号登录：插件、片库和观看进度照常同步。按目录浏览，查看剧集播出日历，新集上线时收到提醒。",
+        "dev.t1": "电脑、手机，",
+        "dev.t2": "还有电视。",
+        "dev.body": "在 Android TV 上，用遥控器方向键即可操作应用和播放器。扫码在电视上登录，从手机投屏到电视或电脑，并在手机上选择字幕和剧集。",
+        "more.title": "还有更多。",
+        "m1.t": "全家共用的档案",
+        "m1.p": "每人拥有自己的片库、观看记录和字幕样式，可用 PIN 锁定。",
+        "m2.t": "支持所有格式",
+        "m2.p": "MKV、HEVC，以及文件内的多条音轨和字幕。",
+        "m3.t": "设备上直接播种子",
+        "m3.p": "播放种子片源，无需另一台电脑配合。",
+        "m4.t": "顺手的播放器",
+        "m4.p": "跳过片头、进入下一集、画中画；切换片源也能从原处继续。",
+        "m5.t": "对白清晰",
+        "m5.p": "5.1 声道混音为立体声，适合耳机。Anime4K 让动画更清晰。",
+        "m6.t": "始终保持最新",
+        "m6.p": "Windows 版自动更新；新版界面下载后立即生效，无需重新安装。",
+        "dl.title": "下载 WiS TV。",
+        "dl.sub": "免费且开源。选择适合你设备的版本，下载按钮始终指向最新发布版本。",
         "ios.desc": "在电脑上用 Sideloadly 和免费 Apple ID 安装。每 7 天重新签名一次，应用和数据都会保留。",
         "ios.btn": "下载 .ipa 文件",
         "ios.how": "安装方法",
@@ -630,15 +641,17 @@
         "ios.s3": "在 iPhone 上：设置 → 通用 → VPN与设备管理 → 选择你的 Apple ID → 信任。",
         "ios.s4": "iOS 16 及以上：设置 → 隐私与安全性 → 开发者模式 → 打开，然后重启手机。",
         "ios.s5": "每 7 天在 Sideloadly 中重新签名，或开启自动刷新，iPhone 和电脑连接同一 Wi‑Fi 时会自动签名。",
-        "win.title": "Windows 电脑",
+        "win.title": "Windows",
         "win.desc": "适用于 Windows 10 和 11 的安装程序。有新版本时应用会自动更新。",
         "win.btn": "下载 .exe 安装程序",
+        "android.title": "Android 与 Android TV",
         "android.desc": "在 Android 8 及以上（64 位）的手机或 Android TV 上直接安装 .apk，无需电脑，也不用重新签名。首次安装时，请允许浏览器安装未知来源的应用。",
         "android.btn": "下载 .apk 文件",
-        "linux.title": "Linux 电脑",
+        "linux.title": "Linux",
         "linux.desc": "适用于 Ubuntu 22.04 及以上和 Debian 12 的 .deb 安装包，会一并安装 libmpv。视频在单独的 mpv 窗口中播放。发布页面还提供可自动更新的 AppImage。",
         "linux.btn": "下载 .deb 安装包",
         footer: "WiS TV 使用你的 Stremio 账号和插件。请在应用内登录并观看。",
+        footnote: "本页图片为 WiS TV 的真实界面；图中影片为虚构示例。",
         checking: "正在检查…",
         soon: "即将推出",
         failed: "无法检查，请刷新页面重试",
@@ -746,6 +759,7 @@
         fill(n, t(n.dataset.i18n));
       }
       for (const n of document.querySelectorAll("[data-i18n-aria]")) n.setAttribute("aria-label", t(n.dataset.i18nAria));
+      for (const n of document.querySelectorAll("[data-i18n-alt]")) n.alt = t(n.dataset.i18nAlt);
       for (const b of document.querySelectorAll(".langs button")) b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
       document.querySelectorAll(".card[data-tag]").forEach(paint);
     }
@@ -789,7 +803,9 @@
         setTimeout(() => { copy.textContent = t("room.copy"); }, 2000);
       });
       box.hidden = false;
-      box.after(document.getElementById("download"));
+      const dl = document.getElementById("download");
+      dl.style.paddingTop = "48px";
+      box.after(dl);
     }
 
     const snapshot = fetch(`releases.json?t=${Math.floor(Date.now() / 60000)}`, { cache: "no-store" })
