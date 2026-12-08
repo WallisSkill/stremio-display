@@ -2552,8 +2552,23 @@ function pumpSubInfo() {
     subInfoBusy++;
     call("subtitle_info", { url })
       .then((v) => subInfo.set(url, v || { credits: [] }), () => subInfo.set(url, { credits: [] }))
-      .finally(() => { subInfoBusy--; paintSubCredit(url); paintSubMatch(url); pumpSubInfo(); });
+      .finally(() => { subInfoBusy--; paintSubCredit(url); paintSubMatch(url); pumpSubInfo(); if (!subInfoBusy && !subInfoQueue.length) reorderAddonSubs(); });
   }
+}
+
+function reorderAddonSubs() {
+  if (pl.menu !== "tracks" || !pl.ui?.menu) return;
+  const col = $(".pl-col-head", pl.ui.menu)?.parentElement;
+  if (!col) return;
+  const all = addonSubList();
+  const only = sourceFilter("subfilter", [...countBy(all, subSource).keys()]);
+  const want = (only ? all.filter((s) => subSource(s) === only) : all).map((s) => s.url).join("\n");
+  const have = [...col.querySelectorAll(".pl-item .pl-match")].map((el) => el.dataset.url).join("\n");
+  if (want === have) return;
+  const top = col.scrollTop;
+  renderMenu();
+  const fresh = $(".pl-col-head", pl.ui.menu)?.parentElement;
+  if (fresh) fresh.scrollTop = top;
 }
 
 const subCredit = (url) => (subInfo.get(url)?.credits || []).join(" · ");
@@ -3154,7 +3169,7 @@ function fillMenu(box) {
       ...SPEEDS.map((v) => menuItem(v === 1 ? tr("pl.normal") : `${v}×`, Math.abs(cur - v) < 0.01, () => setSpeed(v))));
     return;
   }
-  box.className = "pl-menu";
+  box.className = "pl-menu tracks";
   if (roomGuest()) {
     const found = (type) => pl.tracks.find((t) => t.type === type && t.selected);
     const on = (type) => { const t = found(type); return t && (t.title || langName(t.lang)) ? { ...t, label: t.title || langName(t.lang) } : t; };
