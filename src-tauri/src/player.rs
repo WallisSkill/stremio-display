@@ -840,33 +840,52 @@ impl Player {
     }
 
     #[cfg(target_os = "ios")]
-    pub fn background(&self, hidden: bool) -> Result<(), String> {
+    pub fn background(&self, hidden: bool, drop_video: bool) -> Result<(), String> {
         self.hidden.store(hidden, Ordering::SeqCst);
         pip::set_hidden(hidden);
         if pip::active() {
             return Ok(());
         }
-        let vo = PLATFORM_OPTIONS.iter().find(|(k, _)| *k == "vo").map_or("gpu-next", |(_, v)| *v);
+        let platform = |key: &str, or: &'static str| PLATFORM_OPTIONS.iter().find(|(k, _)| *k == key).map_or(or, |(_, v)| *v);
+        let (vo, hwdec) = (platform("vo", "gpu-next"), platform("hwdec", "videotoolbox"));
         self.with(|m, ctx| unsafe {
             let _gate = pip::GATE.lock().unwrap_or_else(|e| e.into_inner());
             if pip::active() {
                 return 0;
             }
             if hidden {
-                m.set_property(ctx, "vid", "no");
+                if drop_video {
+                    m.set_property(ctx, "vid", "no");
+                }
                 m.set_property(ctx, "vo", "null")
             } else {
                 let rc = m.set_property(ctx, "vo", vo);
-                m.set_property(ctx, "vid", "auto");
+                if m.prop(ctx, "vid").as_deref() == Some("no") {
+                    m.set_property(ctx, "vid", "auto");
+                } else if m.prop(ctx, "hwdec-current").as_deref() != Some(hwdec) {
+                    m.set_property(ctx, "hwdec", "no");
+                    m.set_property(ctx, "hwdec", hwdec);
+                }
                 rc
             }
         })
     }
 
     #[cfg(not(target_os = "ios"))]
-    pub fn background(&self, hidden: bool) -> Result<(), String> {
+    pub fn background(&self, hidden: bool, drop_video: bool) -> Result<(), String> {
         self.hidden.store(hidden, Ordering::SeqCst);
-        self.with(|m, ctx| unsafe { m.set_property(ctx, "vid", if hidden { "no" } else { "auto" }) })
+        self.with(|m, ctx| unsafe {
+            if hidden {
+                if drop_video {
+                    return m.set_property(ctx, "vid", "no");
+                }
+                0
+            } else if m.prop(ctx, "vid").as_deref() == Some("no") {
+                m.set_property(ctx, "vid", "auto")
+            } else {
+                0
+            }
+        })
     }
 
     pub fn start(

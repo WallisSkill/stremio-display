@@ -474,6 +474,38 @@ async fn video_target(_app: &AppHandle, st: &AppState) -> R<Target> {
 }
 
 static HOLD_LANDSCAPE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static STARTING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+const RELEASE_GRACE: Duration = Duration::from_millis(2500);
+
+fn screen_free(st: &AppState) -> bool {
+    use std::sync::atomic::Ordering::SeqCst;
+    !st.player.active() && !HOLD_LANDSCAPE.load(SeqCst) && STARTING.load(SeqCst) == 0
+}
+
+fn release_when_idle(app: AppHandle) {
+    std::thread::spawn(move || {
+        std::thread::sleep(RELEASE_GRACE);
+        if screen_free(&app.state::<AppState>()) {
+            keep_awake(&app, false);
+            crate::torrent::release();
+        }
+    });
+}
+
+struct Starting;
+
+impl Starting {
+    fn new() -> Self {
+        STARTING.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Starting
+    }
+}
+
+impl Drop for Starting {
+    fn drop(&mut self) {
+        STARTING.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
 
 #[cfg(mobile)]
 fn keep_awake(app: &AppHandle, on: bool) {
@@ -515,6 +547,7 @@ pub async fn play(
     if let Some(ext) = stream["externalUrl"].as_str() {
         return open_external(&app, ext);
     }
+    let _starting = Starting::new();
     let (url, target) = tokio::join!(resolve(&st, &stream), video_target(&app, &st));
     let url = url?;
     let headers: Vec<String> = stream["behaviorHints"]["proxyHeaders"]["request"]
@@ -577,10 +610,7 @@ pub async fn play(
             }
         },
         move |out| {
-            if !app.state::<AppState>().player.active() && !HOLD_LANDSCAPE.load(std::sync::atomic::Ordering::SeqCst) {
-                keep_awake(&app, false);
-                crate::torrent::release();
-            }
+            release_when_idle(app.clone());
             let _ = app.emit(
                 "player-ended",
                 json!({
@@ -692,14 +722,14 @@ pub async fn player_thumb(app: AppHandle, at: f64) -> R<Value> {
 }
 
 #[tauri::command]
-pub async fn player_background(app: AppHandle, hidden: bool) -> R<()> {
+pub async fn player_background(app: AppHandle, hidden: bool, drop: Option<bool>) -> R<()> {
     off_main(app, move |st| {
         if hidden && st.player.paused() {
             crate::torrent::hold(true);
         } else if !hidden && st.player.active() {
             crate::torrent::hold(false);
         }
-        st.player.background(hidden)
+        st.player.background(hidden, drop.unwrap_or(true))
     })
     .await
 }
@@ -719,7 +749,7 @@ pub fn player_stop(app: AppHandle, st: State<'_, AppState>, keep: Option<bool>) 
                 }
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
-            if !st.player.active() && !HOLD_LANDSCAPE.load(std::sync::atomic::Ordering::SeqCst) {
+            if screen_free(&st) {
                 keep_awake(&app, false);
             }
         });

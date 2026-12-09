@@ -2080,9 +2080,11 @@ function applyReadAhead() {
 
 const cachedAhead = () => (pl.s.cache != null ? pl.s.cache - (pl.s.time || 0) : 0);
 
+const STARVE_AFTER_SEEK_MS = 5000;
 function watchStarved() {
   const s = pl.s;
   if (!TAURI || pl.starved === pl.session) return;
+  if (!pl.reveal && Date.now() > pl.seekUntil + STARVE_AFTER_SEEK_MS) { pl.starvedSince = 0; return; }
   if (!s.loaded || !s.buffering || s.paused || cachedAhead() < 6) { pl.starvedSince = 0; return; }
   pl.starvedSince ||= Date.now();
   if (Date.now() - pl.starvedSince < 1500) return;
@@ -6499,15 +6501,19 @@ if (TAURI) document.addEventListener("visibilitychange", async () => {
   if (await syncAddons(120000) && (route === "home" || route === "movie" || route === "series")) render();
 });
 
+const BG_KEEP_VIDEO_MS = 60000;
 if (PHONE_APP) document.addEventListener("visibilitychange", async () => {
   if (document.hidden) {
     if (!pl.open) return;
     if (ANDROID && pl.miniOk && await call("player_mini_state").then((st) => !!st?.on, () => false)) return;
     if (!document.hidden || !pl.open || pl.bgVideo) return;
     pl.bgVideo = true;
-    call("player_background", { hidden: true }).catch(() => {});
+    call("player_background", { hidden: true, drop: false }).catch(() => {});
+    clearTimeout(pl.bgDrop);
+    pl.bgDrop = setTimeout(() => { if (document.hidden && pl.bgVideo) call("player_background", { hidden: true, drop: true }).catch(() => {}); }, BG_KEEP_VIDEO_MS);
   }
   else {
+    clearTimeout(pl.bgDrop);
     if (!ANDROID && pl.miniAuto && pl.open) call("player_mini", { on: false }).then(() => { if (pl.mini) applyMini(false); }).catch(() => {});
     if (pl.bgVideo) { pl.bgVideo = false; call("player_background", { hidden: false }).catch(() => {}); }
   }
