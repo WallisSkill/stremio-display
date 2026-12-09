@@ -5739,10 +5739,7 @@ async function renderSettings(view) {
   const paintAudio = () => audio && put(audio, h("h3", {}, tr("set.audio")),
     h("p", { class: "hint" }, tr("set.audioHint")),
     h("div", { class: "pl-pick", style: "display:flex;gap:8px;flex-wrap:wrap;margin-top:12px" },
-      [[false, tr("set.audioStereo")], [true, tr("set.audioSurround")]].map(([on, label]) => h("button", { class: `btn focusable ${surroundOn() === on ? "primary" : ""}`, onclick: () => { setPref("surround", on); applyAudioLayout(); paintAudio(); } }, label))),
-    h("p", { class: "hint", style: "margin-top:18px" }, tr("set.introSound")),
-    h("div", { class: "pl-pick", style: "display:flex;gap:8px;flex-wrap:wrap;margin-top:12px" },
-      [[true, tr("set.introSoundOn")], [false, tr("set.introSoundOff")]].map(([on, label]) => h("button", { class: `btn focusable ${introSoundOn() === on ? "primary" : ""}`, onclick: () => { localStorage.setItem(INTRO_SOUND_KEY, on ? "on" : "off"); paintAudio(); } }, label))));
+      [[false, tr("set.audioStereo")], [true, tr("set.audioSurround")]].map(([on, label]) => h("button", { class: `btn focusable ${surroundOn() === on ? "primary" : ""}`, onclick: () => { setPref("surround", on); applyAudioLayout(); paintAudio(); } }, label))));
   paintAudio();
   const sharp = TAURI ? h("div", { class: "panel", hidden: true }) : null;
   const paintSharp = () => sharp && put(sharp, h("h3", {}, tr("set.sharp")),
@@ -7059,40 +7056,11 @@ function startAutoUpdate() {
   setTimeout(autoUpdate, 20000);
 }
 
-const INTRO_SOUND_KEY = "wistv.introSound";
 const INTRO_LINE = "YOUR WISH, WE FULL-FILLED";
-const INTRO_AUDIO_WAIT_MS = 400;
-const introSoundOn = () => localStorage.getItem(INTRO_SOUND_KEY) !== "off";
-
-function introAudio() {
-  if (!introSoundOn()) return Promise.resolve(null);
-  return import("./intro-sound.js").then((m) => new Promise((resolve) => {
-    const a = new Audio(m.default);
-    const done = () => resolve(a);
-    a.addEventListener("canplaythrough", done, { once: true });
-    setTimeout(done, INTRO_AUDIO_WAIT_MS);
-    a.load();
-  }), () => null);
-}
-
-function fadeAudio(a, ms) {
-  if (!a) return;
-  const from = a.volume, at = performance.now();
-  const step = () => {
-    const p = Math.min(1, (performance.now() - at) / ms);
-    a.volume = from * (1 - p);
-    if (p < 1) requestAnimationFrame(step); else a.pause();
-  };
-  requestAnimationFrame(step);
-}
 
 function playIntro() {
   const box = h("div", { id: "intro", "aria-hidden": "true" });
   document.body.append(box);
-  introAudio().then((audio) => runIntro(box, audio));
-}
-
-function runIntro(box, audio) {
   const NS = "http://www.w3.org/2000/svg";
   const el = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.append(n); return n; };
   const W = 640, H = 260, BASE = 150, SIZE = 112, SY = BASE + 24;
@@ -7136,11 +7104,10 @@ function runIntro(box, audio) {
   const spring = (p) => (p >= 1 ? 1 : 1 - Math.exp(-5 * p) * Math.cos(9 * p));
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const t0 = performance.now();
-  let exitAt = audio ? (still ? 2500 : 3900) : still ? 900 : 2900;
+  let exitAt = still ? 900 : 2900;
   let exitLen = 550;
   const clock = () => (still ? 1400 : 0) + performance.now() - t0;
-  const skip = () => { const t = clock() - (still ? 1400 : 0); if (t < exitAt) { exitAt = t; exitLen = 280; fadeAudio(audio, 280); } };
-  if (audio) audio.play().catch(() => {});
+  const skip = () => { const t = clock() - (still ? 1400 : 0); if (t < exitAt) { exitAt = t; exitLen = 280; } };
   box.addEventListener("pointerdown", skip);
   window.addEventListener("keydown", skip, true);
   const frame = () => {
