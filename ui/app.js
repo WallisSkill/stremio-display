@@ -5739,7 +5739,10 @@ async function renderSettings(view) {
   const paintAudio = () => audio && put(audio, h("h3", {}, tr("set.audio")),
     h("p", { class: "hint" }, tr("set.audioHint")),
     h("div", { class: "pl-pick", style: "display:flex;gap:8px;flex-wrap:wrap;margin-top:12px" },
-      [[false, tr("set.audioStereo")], [true, tr("set.audioSurround")]].map(([on, label]) => h("button", { class: `btn focusable ${surroundOn() === on ? "primary" : ""}`, onclick: () => { setPref("surround", on); applyAudioLayout(); paintAudio(); } }, label))));
+      [[false, tr("set.audioStereo")], [true, tr("set.audioSurround")]].map(([on, label]) => h("button", { class: `btn focusable ${surroundOn() === on ? "primary" : ""}`, onclick: () => { setPref("surround", on); applyAudioLayout(); paintAudio(); } }, label))),
+    h("p", { class: "hint", style: "margin-top:18px" }, tr("set.introSound")),
+    h("div", { class: "pl-pick", style: "display:flex;gap:8px;flex-wrap:wrap;margin-top:12px" },
+      [[true, tr("set.introSoundOn")], [false, tr("set.introSoundOff")]].map(([on, label]) => h("button", { class: `btn focusable ${introSoundOn() === on ? "primary" : ""}`, onclick: () => { localStorage.setItem(INTRO_SOUND_KEY, on ? "on" : "off"); paintAudio(); } }, label))));
   paintAudio();
   const sharp = TAURI ? h("div", { class: "panel", hidden: true }) : null;
   const paintSharp = () => sharp && put(sharp, h("h3", {}, tr("set.sharp")),
@@ -7056,9 +7059,40 @@ function startAutoUpdate() {
   setTimeout(autoUpdate, 20000);
 }
 
+const INTRO_SOUND_KEY = "wistv.introSound";
+const INTRO_LINE = "YOUR WISH, WE FULL-FILLED";
+const INTRO_AUDIO_WAIT_MS = 400;
+const introSoundOn = () => localStorage.getItem(INTRO_SOUND_KEY) !== "off";
+
+function introAudio() {
+  if (!introSoundOn()) return Promise.resolve(null);
+  return import("./intro-sound.js").then((m) => new Promise((resolve) => {
+    const a = new Audio(m.default);
+    const done = () => resolve(a);
+    a.addEventListener("canplaythrough", done, { once: true });
+    setTimeout(done, INTRO_AUDIO_WAIT_MS);
+    a.load();
+  }), () => null);
+}
+
+function fadeAudio(a, ms) {
+  if (!a) return;
+  const from = a.volume, at = performance.now();
+  const step = () => {
+    const p = Math.min(1, (performance.now() - at) / ms);
+    a.volume = from * (1 - p);
+    if (p < 1) requestAnimationFrame(step); else a.pause();
+  };
+  requestAnimationFrame(step);
+}
+
 function playIntro() {
   const box = h("div", { id: "intro", "aria-hidden": "true" });
   document.body.append(box);
+  introAudio().then((audio) => runIntro(box, audio));
+}
+
+function runIntro(box, audio) {
   const NS = "http://www.w3.org/2000/svg";
   const el = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.append(n); return n; };
   const W = 640, H = 260, BASE = 150, SIZE = 112, SY = BASE + 24;
@@ -7068,6 +7102,9 @@ function playIntro() {
   const filter = el("filter", { id: "intro-bend", x: "-20%", y: "-60%", width: "140%", height: "220%" }, defs);
   const noise = el("feTurbulence", { type: "fractalNoise", baseFrequency: "0.012 0.05", numOctaves: "2", seed: "4", result: "n" }, filter);
   const warp = el("feDisplacementMap", { in: "SourceGraphic", in2: "n", scale: "0", xChannelSelector: "R", yChannelSelector: "G" }, filter);
+  const lineFilter = el("filter", { id: "intro-bend-line", x: "-10%", y: "-150%", width: "120%", height: "400%" }, defs);
+  const lineNoise = el("feTurbulence", { type: "fractalNoise", baseFrequency: "0.02 0.08", numOctaves: "2", seed: "9", result: "n" }, lineFilter);
+  const lineWarp = el("feDisplacementMap", { in: "SourceGraphic", in2: "n", scale: "0", xChannelSelector: "R", yChannelSelector: "G" }, lineFilter);
   const grad = el("linearGradient", { id: "intro-fill", gradientUnits: "userSpaceOnUse" }, defs);
   const stops = ["#ffffff", "#d2d2dc", "#ffffff", "#d2d2dc", "#b9b9c6"].map((c, i) => el("stop", { offset: i === 4 ? 1 : 0, "stop-color": c }, grad));
   const probe = el("text", { x: 0, y: BASE, "font-size": SIZE, "font-weight": 800, style: `font-family:${font}` }, svg);
@@ -7092,15 +7129,18 @@ function playIntro() {
   });
   const tv = el("text", { x: x0 + wWiS + gap, y: BASE, "font-size": SIZE, "font-weight": 400, fill: "#ffffff", "fill-opacity": 0.6, opacity: 0, style: `font-family:${font}` }, scene);
   tv.textContent = "TV";
+  const line = el("text", { x: W / 2, y: BASE + 66, "font-size": 19, "font-weight": 500, "letter-spacing": 6, "text-anchor": "middle", fill: "#ffffff", "fill-opacity": 0.78, opacity: 0, filter: "url(#intro-bend-line)", style: `font-family:${font}` }, scene);
+  line.textContent = INTRO_LINE;
   const clamp = (v) => Math.max(0, Math.min(1, v));
   const easeOut = (p) => 1 - Math.pow(1 - p, 3);
   const spring = (p) => (p >= 1 ? 1 : 1 - Math.exp(-5 * p) * Math.cos(9 * p));
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const t0 = performance.now();
-  let exitAt = still ? 500 : 2050;
+  let exitAt = audio ? (still ? 2500 : 3900) : still ? 900 : 2900;
   let exitLen = 550;
   const clock = () => (still ? 1400 : 0) + performance.now() - t0;
-  const skip = () => { const t = clock() - (still ? 1400 : 0); if (t < exitAt) { exitAt = t; exitLen = 280; } };
+  const skip = () => { const t = clock() - (still ? 1400 : 0); if (t < exitAt) { exitAt = t; exitLen = 280; fadeAudio(audio, 280); } };
+  if (audio) audio.play().catch(() => {});
   box.addEventListener("pointerdown", skip);
   window.addEventListener("keydown", skip, true);
   const frame = () => {
@@ -7123,6 +7163,11 @@ function playIntro() {
     const pt = easeOut(clamp((t - 760) / 600));
     tv.setAttribute("opacity", pt.toFixed(3));
     tv.setAttribute("transform", `translate(${((1 - pt) * 26).toFixed(1)} 0)`);
+    const pl = easeOut(clamp((t - 1150) / 700));
+    line.setAttribute("opacity", pl.toFixed(3));
+    line.setAttribute("letter-spacing", (6 + 10 * (1 - pl)).toFixed(2));
+    lineWarp.setAttribute("scale", (22 * (1 - easeOut(clamp((t - 1150) / 1000))) * clamp((t - 1100) / 150)).toFixed(2));
+    lineNoise.setAttribute("baseFrequency", `0.02 ${(0.08 + 0.04 * Math.sin(t / 60)).toFixed(4)}`);
     warp.setAttribute("scale", (34 * (1 - easeOut(clamp((t - 250) / 1100))) * clamp(t / 250)).toFixed(2));
     noise.setAttribute("baseFrequency", `0.012 ${(0.05 + 0.025 * Math.sin(t / 70)).toFixed(4)}`);
     const sh = -0.3 + 1.6 * clamp((t - 1350) / 650);
