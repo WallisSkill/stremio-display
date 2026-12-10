@@ -96,6 +96,7 @@ const ICON = {
   unfull: '<svg viewBox="0 0 24 24"><path d="M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4M20 9h-3.5A1.5 1.5 0 0 1 15 7.5V4M15 20v-3.5a1.5 1.5 0 0 1 1.5-1.5H20M4 15h3.5A1.5 1.5 0 0 1 9 16.5V20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   up: '<svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   down: '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  grip: '<svg viewBox="0 0 24 24"><g fill="currentColor"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></g></svg>',
   source: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="6" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3.5" y="14" width="17" height="6" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 7h.01M7 17h.01" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>',
   list: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="12" height="8.5" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M18.5 7v9.5a2 2 0 0 1-2 2H6.5M3.5 17h0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="m6.5 6.5 11 11m0-11-11 11" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
@@ -1030,6 +1031,47 @@ function quality(s) {
   return { tags, size: size ? size[1] : "", seeds: seeds ? seeds[1] : "" };
 }
 
+const FMT_RES = ["4K", "1080p", "720p", "SD"];
+const FMT_FEATS = [["HDR", /hdr/i], ["DV", /dolby ?vision|\bdv\b/i], ["HEVC", /hevc|\b[xh]\.?265\b/i], ["AV1", /\bav1\b/i], ["Atmos", /atmos/i], ["REMUX", /remux/i], ["WEB", /web-?dl|webrip/i], ["BluRay", /blu-?ray|bdrip|brrip/i]];
+
+function streamFacts(s) {
+  const text = `${s.name || ""} ${s.title || ""} ${s.description || ""}`;
+  const res = /2160p|\b4k\b|uhd/i.test(text) ? "4K" : /1080p/i.test(text) ? "1080p" : /720p/i.test(text) ? "720p" : /\b(?:480|576|360)p\b|\bsd\b/i.test(text) ? "SD" : "";
+  const feats = FMT_FEATS.filter(([, re]) => re.test(text)).map(([k]) => k);
+  const ready = !!s.url && !/\bdownload\b|⬇|⏳/i.test(s.name || "");
+  return { res, feats, ready };
+}
+
+function fmtWant() {
+  const [res = "", ready = "", feats = ""] = String(pref("srcfmt", "")).split("|");
+  return { res, ready: ready === "1", feats: feats ? feats.split(",") : [] };
+}
+
+function setFmtWant(w) {
+  setPref("srcfmt", w.res || w.ready || w.feats.length ? `${w.res}|${w.ready ? 1 : ""}|${w.feats.join(",")}` : "");
+}
+
+function fmtMatch(f, w = fmtWant()) {
+  return (!w.res || f.res === w.res) && (!w.ready || f.ready) && w.feats.every((k) => f.feats.includes(k));
+}
+
+function fmtChips(facts, onChange, cls) {
+  const w = fmtWant();
+  const res = countBy(facts.filter((f) => f.res), (f) => f.res);
+  const feats = new Map(FMT_FEATS.map(([k]) => [k, facts.filter((f) => f.feats.includes(k)).length]).filter(([, n]) => n));
+  const ready = facts.filter((f) => f.ready).length;
+  const flip = (next) => () => { setFmtWant(next); onChange(); };
+  const chip = (on, label, n, next) => h("button", { class: `${cls} ${on ? "on" : ""}`, tabindex: cls === "pl-mini" ? "-1" : null, onclick: flip(next) }, n == null ? label : `${label} · ${n}`);
+  const out = [];
+  for (const r of FMT_RES) if (res.has(r) || w.res === r) out.push(chip(w.res === r, r, res.get(r) || 0, { ...w, res: w.res === r ? "" : r }));
+  if (ready && ready < facts.length || w.ready) out.push(chip(w.ready, tr("src.fmtReady"), ready, { ...w, ready: !w.ready }));
+  for (const [k, n] of feats) if (n < facts.length || w.feats.includes(k)) out.push(chip(w.feats.includes(k), k, n, { ...w, feats: w.feats.includes(k) ? w.feats.filter((x) => x !== k) : [...w.feats, k] }));
+  for (const k of w.feats) if (!feats.has(k)) out.push(chip(true, k, 0, { ...w, feats: w.feats.filter((x) => x !== k) }));
+  if (out.length < 2 && !(w.res || w.ready || w.feats.length)) return [];
+  if (w.res || w.ready || w.feats.length) out.push(chip(false, tr("src.fmtClear"), null, { res: "", ready: false, feats: [] }));
+  return out;
+}
+
 function closeSheet() {
   $("#sheet").hidden = true;
   $("#scrim").hidden = true;
@@ -1057,7 +1099,8 @@ async function openStreams(m, vid, label) {
   };
   drawTools();
   const filterRow = h("div", { class: "sheet-tools sheet-filter" });
-  put(sheet, h("div", { class: "sheet-head" }, h("h2", {}, tr("src.pick")), h("p", {}, label || m.name), tools, filterRow), body);
+  const fmtRow = h("div", { class: "sheet-tools sheet-filter", hidden: true });
+  put(sheet, h("div", { class: "sheet-head" }, h("h2", {}, tr("src.pick")), h("p", {}, label || m.name), tools, filterRow, fmtRow), body);
   sheet.hidden = false;
   $("#scrim").hidden = false;
   navSync();
@@ -1066,19 +1109,33 @@ async function openStreams(m, vid, label) {
   let names = [];
   let shown = 0;
   const painted = [];
-  const counts = new Map();
+  const facts = new Map();
+  const noneMsg = h("div", { class: "empty", hidden: true }, tr("src.fmtNone"));
+  const refocus = () => $(".stream-group:not([hidden]) .stream:not([hidden])", body)?.focus({ preventScroll: true });
   const applyFilter = () => {
+    const w = fmtWant();
+    const counts = new Map();
+    for (const n of names) if (facts.has(n)) counts.set(n, facts.get(n).filter((x) => fmtMatch(x.f, w)).length);
     const found = names.filter((n) => counts.has(n));
     const cur = sourceFilter("srcfilter", found);
     const chip = (value, text) => h("button", { class: `pill focusable ${cur === value ? "on" : ""}`, onclick: () => {
       setPref("srcfilter", value);
       applyFilter();
-      $(".stream-group:not([hidden]) .stream", body)?.focus({ preventScroll: true });
+      refocus();
     } }, text);
     put(filterRow, ...(found.length < 2 ? [] : [chip("", tr("common.all")), ...found.map((n) => chip(n, `${n} · ${counts.get(n)}`))]));
-    slots?.forEach((slot, i) => { slot.hidden = !!cur && names[i] !== cur; });
+    put(fmtRow, ...fmtChips((cur ? [cur] : found).flatMap((n) => facts.get(n).map((x) => x.f)), () => { applyFilter(); refocus(); }, "pill focusable"));
+    fmtRow.hidden = !fmtRow.childElementCount;
+    slots?.forEach((slot, i) => {
+      const list = facts.get(names[i]);
+      for (const x of list || []) x.btn.hidden = !fmtMatch(x.f, w);
+      slot.hidden = (!!cur && names[i] !== cur) || (!!list && !counts.get(names[i]));
+    });
+    noneMsg.hidden = !found.length || (cur ? counts.get(cur) > 0 : found.some((n) => counts.get(n) > 0));
   };
-  const fill = (slot, g) => {
+  const fill = (slot, g, i) => {
+    const list = [];
+    facts.set(names[i], list);
     put(slot, h("div", { class: "group-title" }, g.logo ? h("img", { src: g.logo, alt: "" }) : null, g.addon));
     for (const s of g.streams) {
       const q = quality(s);
@@ -1092,6 +1149,7 @@ async function openStreams(m, vid, label) {
         h("div", { class: "s-meta" }, base, seen ? h("span", { class: "s-seen" }, seen) : null),
         sub ? h("div", { class: "s-sub" }, sub) : null);
       btn.addEventListener("click", () => startPlayback(m, vid, label, s, resume ? resumeMs : 0, g.addon));
+      list.push({ btn, f: streamFacts(s) });
       slot.append(btn);
     }
   };
@@ -1103,18 +1161,17 @@ async function openStreams(m, vid, label) {
       slots = e.addons.map((a) => h("div", { class: "stream-group" },
         h("div", { class: "group-title" }, a.logo ? h("img", { src: a.logo, alt: "" }) : null, a.addon, h("span", { class: "group-wait" }, h("i", { class: "spinner tiny" }), tr("src.loading")))));
       names = e.addons.map((a) => a.addon);
-      put(body, ...slots);
+      put(body, noneMsg, ...slots);
     }
     e.slots.forEach((g, i) => {
       if (g === undefined || painted[i]) return;
       painted[i] = true;
       if (!g) { slots[i].remove(); return; }
-      fill(slots[i], g);
-      counts.set(names[i], (counts.get(names[i]) || 0) + g.streams.length);
+      fill(slots[i], g, i);
       shown++;
     });
     applyFilter();
-    if (shown && !body.contains(document.activeElement)) $(".stream-group:not([hidden]) .stream", body)?.focus({ preventScroll: true });
+    if (shown && !body.contains(document.activeElement)) refocus();
     if (e.done && !shown) put(body, h("div", { class: "empty" }, tr("src.none")));
   });
 }
@@ -3124,12 +3181,18 @@ function renderSources(box) {
   if (!data || (data.pending && !data.groups?.length)) { put(box, head, h("div", { class: "spinner small" })); return; }
   if (data.error || !data.groups.length) { put(box, head, h("p", { class: "pl-none" }, data.error || tr("src.noneShort"))); return; }
   const list = h("div", { class: "pl-eps" });
-  const counts = new Map(data.groups.map((g) => [g.addon, g.streams.length]));
+  const w = fmtWant();
+  const keepStream = (s) => fmtMatch(streamFacts(s), w) || sameStream(s, c.stream);
+  const counts = new Map(data.groups.map((g) => [g.addon, g.streams.filter(keepStream).length]));
   const only = sourceFilter("srcfilter", [...counts.keys()]);
+  const pool = data.groups.filter((g) => !only || g.addon === only).flatMap((g) => g.streams.map(streamFacts));
+  const fmt = fmtChips(pool, () => renderMenu(), "pl-mini");
   for (const g of data.groups) {
     if (only && g.addon !== only) continue;
+    const streams = g.streams.filter(keepStream);
+    if (!streams.length) continue;
     list.append(h("div", { class: "pl-src-group" }, g.addon));
-    for (const s of g.streams) {
+    for (const s of streams) {
       const q = quality(s);
       const on = sameStream(s, c.stream);
       const meta = [q.size, q.seeds ? `${q.seeds} seed` : "", s.infoHash ? "Torrent" : ""].filter(Boolean).join(" · ");
@@ -3140,9 +3203,10 @@ function renderSources(box) {
         seen ? h("small", { class: "s-seen" }, seen) : null));
     }
   }
+  if (!list.childElementCount && !data.pending) list.append(h("p", { class: "pl-none" }, tr("src.fmtNone")));
   if (data.pending) list.append(h("div", { class: "spinner small" }));
   const keep = box.querySelector(".pl-eps")?.scrollTop;
-  put(box, head, h("p", { class: "pl-note" }, tr("src.switchHint")), filterChips("srcfilter", counts), list);
+  put(box, head, h("p", { class: "pl-note" }, tr("src.switchHint")), filterChips("srcfilter", counts), fmt.length ? h("div", { class: "pl-seasons pl-filter" }, ...fmt) : null, list);
   if (keep != null) list.scrollTop = keep;
   else requestAnimationFrame(() => list.querySelector(".pl-src.on")?.scrollIntoView({ block: "center" }));
 }
@@ -6280,7 +6344,15 @@ async function renderCalendar(view, params) {
 const addonBase = (url) => String(url || "").replace(/\/manifest\.json$/, "").replace(/\/+$/, "");
 const TYPE_FILTERS = [["", "common.all"], ["movie", "nav.movie"], ["series", "nav.series"], ["anime", "type.anime"], ["tv", "nav.tv"], ["channel", "type.channel"], ["other", "tv.other"]];
 
-function addonRow(a, actions) {
+function scrollParent(el) {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const y = getComputedStyle(p).overflowY;
+    if ((y === "auto" || y === "scroll") && p.scrollHeight > p.clientHeight) return p;
+  }
+  return document.scrollingElement;
+}
+
+function addonRow(a, actions, grip = null) {
   const mf = a.manifest || {};
   const types = (mf.types || []).map((k) => typeLabel(k) || k).join(" · ");
   const res = (mf.resources || []).map((r) => (typeof r === "string" ? r : r.name)).filter(Boolean);
@@ -6288,7 +6360,8 @@ function addonRow(a, actions) {
   const ph = h("div", { class: "ph" });
   const letter = () => { ph.textContent = (mf.name || "?")[0]; };
   if (mf.logo) ph.append(image(mf.logo, "", letter)); else letter();
-  return h("div", { class: "addon" },
+  return h("div", { class: `addon${grip ? " sortable" : ""}` },
+    grip,
     ph,
     h("div", { class: "addon-text" },
       h("b", {}, mf.name || a.transportUrl, mf.version ? h("span", { class: "ver" }, ` v${mf.version}`) : null),
@@ -6336,6 +6409,7 @@ async function renderAddons(view) {
         up.addEventListener("click", () => busy(up, async () => { app.addons = await call("addon_move", { url: a.transportUrl, delta: -1 }); drawInstalled(); }));
         down.addEventListener("click", () => busy(down, async () => { app.addons = await call("addon_move", { url: a.transportUrl, delta: 1 }); drawInstalled(); }));
         acts.push(up, down);
+        const grip = h("span", { class: "addon-grip", html: ICON.grip, title: tr("addon.drag"), "aria-hidden": "true" });
         if (mf.behaviorHints?.configurable) acts.push(h("button", { class: "pl-mini focusable", html: ICON.cog, title: tr("addon.configure"), onclick: () => configure(a.transportUrl) }));
         if (prot) acts.push(h("span", { class: "tag" }, tr("common.default")));
         else {
@@ -6357,10 +6431,102 @@ async function renderAddons(view) {
           });
           acts.push(rm);
         }
-        return addonRow(a, acts);
+        const row = addonRow(a, acts, grip);
+        row.addEventListener("pointerdown", (e) => dragAddon(e, row, a.transportUrl, i));
+        return row;
       }),
       h("div", { style: "margin-top:14px" },
         h("button", { class: "btn focusable", onclick: (e) => busy(e.currentTarget, async () => { app.addons = await call("addons", { refresh: true }); drawInstalled(); drawDiscover(); toast(tr("set.synced")); }) }, tr("addon.resync"))));
+  };
+
+  const dragAddon = (e, row, url, from) => {
+    if (e.button > 0 || installedPanel.classList.contains("busy") || installedPanel.querySelector(".addon.dragging")) return;
+    const onGrip = !!e.target.closest(".addon-grip");
+    if (!onGrip && e.target.closest("button, a, input, select")) return;
+    const touch = e.pointerType !== "mouse";
+    const pid = e.pointerId;
+    const x0 = e.clientX, y0 = e.clientY;
+    let lastY = y0, started = false, hold = 0, frame = 0, target = from;
+    let rows = [], tops = [], heights = [], scroller = null, scroll0 = 0;
+    const block = (ev) => ev.preventDefault();
+    const layout = () => {
+      const dy = lastY - y0 + scroller.scrollTop - scroll0;
+      const center = tops[from] + heights[from] / 2 + dy;
+      target = from;
+      rows.forEach((r, j) => {
+        const c = tops[j] + heights[j] / 2;
+        const up = j > from && c < center, down = j < from && c > center;
+        if (up) target++;
+        if (down) target--;
+        if (j !== from) r.style.transform = up ? `translateY(${-heights[from]}px)` : down ? `translateY(${heights[from]}px)` : "";
+      });
+      row.style.transform = `translateY(${dy}px)`;
+    };
+    const tick = () => {
+      const view = scroller === document.scrollingElement ? { top: 0, bottom: innerHeight } : scroller.getBoundingClientRect();
+      const over = lastY < view.top + 80 ? lastY - view.top - 80 : lastY > view.bottom - 80 ? lastY - view.bottom + 80 : 0;
+      if (over) scroller.scrollBy(0, Math.max(-22, Math.min(22, over / 3)));
+      layout();
+      frame = requestAnimationFrame(tick);
+    };
+    const begin = () => {
+      started = true;
+      rows = [...installedPanel.querySelectorAll(".addon.sortable")];
+      scroller = scrollParent(row);
+      scroll0 = scroller.scrollTop;
+      tops = rows.map((r) => r.getBoundingClientRect().top + scroll0);
+      heights = rows.map((r) => r.getBoundingClientRect().height);
+      try { row.setPointerCapture(pid); } catch {}
+      row.classList.add("dragging");
+      for (const r of rows) if (r !== row) r.style.transition = "transform .18s var(--ease)";
+      document.body.classList.add("no-select");
+      document.addEventListener("touchmove", block, { passive: false });
+      tick();
+    };
+    const stop = () => {
+      clearTimeout(hold);
+      cancelAnimationFrame(frame);
+      row.removeEventListener("pointermove", move);
+      row.removeEventListener("pointerup", end);
+      row.removeEventListener("pointercancel", end);
+      document.removeEventListener("touchmove", block);
+      document.body.classList.remove("no-select");
+    };
+    const move = (ev) => {
+      if (ev.pointerId !== pid) return;
+      lastY = ev.clientY;
+      if (started) return;
+      const far = Math.hypot(ev.clientX - x0, ev.clientY - y0);
+      if (touch && !onGrip) { if (far > 8) stop(); return; }
+      if (far > 4) begin();
+    };
+    const end = (ev) => {
+      if (ev.pointerId !== pid) return;
+      const was = started;
+      started = false;
+      stop();
+      if (!was) return;
+      const to = target;
+      const slot = to > from ? tops[to] + heights[to] - tops[from] - heights[from] : to < from ? tops[to] - tops[from] : 0;
+      row.style.transition = "transform .16s var(--ease)";
+      row.style.transform = `translateY(${slot}px)`;
+      setTimeout(() => {
+        for (const r of rows) { r.style.transition = ""; r.style.transform = ""; }
+        row.classList.remove("dragging");
+        if (to === from) return;
+        if (to > from) rows[to].after(row); else rows[to].before(row);
+        installedPanel.classList.add("busy");
+        call("addon_move", { url, delta: to - from })
+          .then((list) => { app.addons = list; }, (err) => toast(err, true))
+          .finally(() => { installedPanel.classList.remove("busy"); drawInstalled(); });
+      }, 170);
+    };
+    row.addEventListener("pointermove", move);
+    row.addEventListener("pointerup", end);
+    row.addEventListener("pointercancel", end);
+    if (onGrip) { e.preventDefault(); begin(); }
+    else if (touch) hold = setTimeout(() => { if (!started) begin(); }, 280);
+    else e.preventDefault();
   };
 
   let filter = "", term = "";
