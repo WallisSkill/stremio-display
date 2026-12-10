@@ -281,6 +281,7 @@ pub fn judge(reference: &Reference, target: &[(i64, i64)]) -> Value {
     }
 }
 
+const EDGE_SHIFT_MS: i64 = 600_000;
 const EDGE_TOL_MS: i64 = 120;
 const EDGE_STEP_MS: i64 = 20;
 const EDGE_WIN_MS: i64 = 240_000;
@@ -304,21 +305,21 @@ fn near(events: &[i64], t: i64) -> bool {
 }
 
 fn votes(events: &[i64], edges: &[i64]) -> Vec<i32> {
-    let n = (2 * MAX_SHIFT_MS / EDGE_STEP_MS + 1) as usize;
+    let n = (2 * EDGE_SHIFT_MS / EDGE_STEP_MS + 1) as usize;
     let mut diff = vec![0i32; n + 1];
     let mut mark = |(a, b): (i64, i64)| {
-        let lo = (a + MAX_SHIFT_MS + EDGE_STEP_MS - 1).div_euclid(EDGE_STEP_MS).max(0);
-        let hi = (b + MAX_SHIFT_MS).div_euclid(EDGE_STEP_MS).min(n as i64 - 1);
+        let lo = (a + EDGE_SHIFT_MS + EDGE_STEP_MS - 1).div_euclid(EDGE_STEP_MS).max(0);
+        let hi = (b + EDGE_SHIFT_MS).div_euclid(EDGE_STEP_MS).min(n as i64 - 1);
         if lo <= hi {
             diff[lo as usize] += 1;
             diff[hi as usize + 1] -= 1;
         }
     };
     for &x in edges {
-        let from = events.partition_point(|&e| e < x - MAX_SHIFT_MS - EDGE_TOL_MS);
+        let from = events.partition_point(|&e| e < x - EDGE_SHIFT_MS - EDGE_TOL_MS);
         let mut open: Option<(i64, i64)> = None;
         for &e in &events[from..] {
-            if e > x + MAX_SHIFT_MS + EDGE_TOL_MS {
+            if e > x + EDGE_SHIFT_MS + EDGE_TOL_MS {
                 break;
             }
             let span = (e - x - EDGE_TOL_MS, e - x + EDGE_TOL_MS);
@@ -351,7 +352,7 @@ fn peak(v: &[i32]) -> Option<(i64, i32, i32)> {
     let at = (first + last) / 2;
     let near = (PEAK_MS / EDGE_STEP_MS) as usize;
     let rival = v.iter().enumerate().filter(|(i, _)| i.abs_diff(at) > near).map(|(_, &x)| x).max().unwrap_or(0);
-    Some((at as i64 * EDGE_STEP_MS - MAX_SHIFT_MS, best, rival))
+    Some((at as i64 * EDGE_STEP_MS - EDGE_SHIFT_MS, best, rival))
 }
 
 struct Switch {
@@ -427,7 +428,7 @@ fn place_switches(events: &[i64], cues: &[(i64, i64)], parts: &mut [(usize, usiz
 
 fn standout(events: &[i64], edges: &[i64], d: i64) -> f64 {
     let v = votes(events, edges);
-    let at = ((d + MAX_SHIFT_MS) / EDGE_STEP_MS).clamp(0, v.len() as i64 - 1) as usize;
+    let at = ((d + EDGE_SHIFT_MS) / EDGE_STEP_MS).clamp(0, v.len() as i64 - 1) as usize;
     let near = (PEAK_MS / EDGE_STEP_MS) as usize;
     let here = v[at.saturating_sub(EDGE_SAME_MS as usize / EDGE_STEP_MS as usize)..=(at + EDGE_SAME_MS as usize / EDGE_STEP_MS as usize).min(v.len() - 1)].iter().copied().max().unwrap_or(0);
     let rival = v.iter().enumerate().filter(|(i, _)| i.abs_diff(at) > near).map(|(_, &x)| x).max().unwrap_or(0);
@@ -436,7 +437,7 @@ fn standout(events: &[i64], edges: &[i64], d: i64) -> f64 {
 
 fn refine(events: &[i64], edges: &[i64], d: i64) -> i64 {
     let v = votes(events, edges);
-    let at = |d: i64| ((d + MAX_SHIFT_MS) / EDGE_STEP_MS).clamp(0, v.len() as i64 - 1) as usize;
+    let at = |d: i64| ((d + EDGE_SHIFT_MS) / EDGE_STEP_MS).clamp(0, v.len() as i64 - 1) as usize;
     let (lo, hi) = (at(d - EDGE_SAME_MS), at(d + EDGE_SAME_MS));
     match peak(&v[lo..=hi]) {
         Some((x, _, _)) => x + lo as i64 * EDGE_STEP_MS,
@@ -693,6 +694,27 @@ mod tests {
     fn edges_reject_an_unrelated_subtitle() {
         let v = judge_edges(&edge_events(&cues(3, 900)), &cues(99, 900));
         assert_eq!(v["sure"], false, "{v}");
+    }
+
+    #[test]
+    fn edges_find_a_release_that_cut_minutes_of_opening() {
+        let sub = cues(21, 300);
+        let cut = 148_600;
+        let end = sub[260].1;
+        let mut x = 5u64;
+        let mut jitter = || {
+            x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (x >> 40) as i64 % 161 - 80
+        };
+        let film: Vec<_> = sub
+            .iter()
+            .enumerate()
+            .filter(|&(i, &(a, b))| a >= cut && b <= end && i % 5 != 0)
+            .map(|(_, &(a, b))| (a - cut + jitter(), b - cut + jitter()))
+            .collect();
+        let v = judge_edges(&edge_events(&film), &sub);
+        assert_eq!(v["sure"], true, "{v}");
+        assert!((v["delay"].as_f64().unwrap() + cut as f64 / 1000.0).abs() <= 0.1, "{v}");
     }
 
     #[test]
