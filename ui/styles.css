@@ -422,6 +422,7 @@ a.btn { text-decoration: none; }
   .qr-img { width: 150px; height: 150px; margin-bottom: 10px; }
 }
 .tv .pl-btn:focus-visible, .tv .pl-item:focus-visible, .tv .pl-menu-x:focus-visible { background: #fff; color: #000; outline: none; }
+.tv .pl-mini:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 .tv .pl-item:focus-visible small { color: rgba(0,0,0,0.62); }
 .tv .pl-range:focus-visible { outline: 3px solid #fff; outline-offset: 4px; border-radius: 6px; }
 .wall img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 12px; }

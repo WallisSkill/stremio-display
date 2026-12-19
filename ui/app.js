@@ -43,8 +43,31 @@ const call = (cmd, args = {}) => {
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
+const FOCUS_SEL = "button, input, select, a, [tabindex]";
+const focusKey = (el) => `${el.tagName}|${el.type || ""}|${(el.type === "range" ? el.getAttribute("aria-label") : el.textContent || el.getAttribute("aria-label")) || ""}`.slice(0, 120);
+
+function focusMark(el) {
+  const cur = document.activeElement;
+  if (!TV_APP || !cur || cur === el || !el.contains(cur)) return null;
+  const all = [...el.querySelectorAll(FOCUS_SEL)];
+  return { i: all.indexOf(cur), n: all.length, key: focusKey(cur), tops: [el, ...el.querySelectorAll(".pl-col")].map((x) => x.scrollTop) };
+}
+
+function focusBack(el, mark) {
+  if (!mark || mark.i < 0 || !el.isConnected || el.contains(document.activeElement)) return;
+  const all = [...el.querySelectorAll(FOCUS_SEL)];
+  const near = all.map((x, i) => [x, Math.abs(i - mark.i)]).filter(([x]) => focusKey(x) === mark.key && !x.disabled).sort((a, b) => a[1] - b[1])[0]?.[0];
+  const to = near || (el.id !== "view" && all.length === mark.n ? all[mark.i] : null);
+  if (!to) return;
+  [el, ...el.querySelectorAll(".pl-col")].forEach((x, i) => { if (mark.tops[i]) x.scrollTop = mark.tops[i]; });
+  to.focus({ preventScroll: true });
+  to.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
 function put(el, ...kids) {
+  const mark = focusMark(el);
   el.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
+  focusBack(el, mark);
   return el;
 }
 
@@ -2050,7 +2073,7 @@ function subSlider(label, min, max, step, value, show, onChange, page = false) {
   const paint = () => input.style.setProperty("--v", `${((Number(input.value) - min) / (max - min)) * 100}%`);
   paint();
   input.addEventListener("input", () => { const v = Number(input.value); out.textContent = show(v); paint(); onChange(v); });
-  if (!page) input.addEventListener("change", () => input.blur());
+  if (!page && !TV_APP) input.addEventListener("change", () => input.blur());
   return h("div", { class: "pl-slider" }, h("div", { class: "pl-slider-head" }, h("span", {}, label), out), input);
 }
 
@@ -3129,6 +3152,10 @@ function chooseAddonSub(s) {
 function renderMenu() {
   const box = pl.ui.menu;
   box.hidden = !pl.menu;
+  if (box.dataset.kind !== (pl.menu || "")) {
+    if (TV_APP && box.contains(document.activeElement)) document.activeElement.blur();
+    box.dataset.kind = pl.menu || "";
+  }
   if (!pl.menu) { put(box, ); return; }
   fillMenu(box);
   box.prepend(h("button", { class: "pl-menu-x", tabindex: "-1", "aria-label": tr("common.close"), title: tr("common.close"), html: ICON.close, onclick: () => toggleMenu(null) }));
@@ -6693,11 +6720,21 @@ function visible(el) {
   return r.width > 0 && r.height > 0;
 }
 
+let lastFocus = null;
+if (TV_APP) document.addEventListener("focusout", (e) => {
+  const r = e.target.getBoundingClientRect?.();
+  if (r?.width) lastFocus = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+});
+
 function moveFocus(dir, pool) {
   const scope = topLayer() || (!$("#sheet").hidden ? $("#sheet") : document);
   const items = pool || $$(".focusable", scope).filter(visible);
   const cur = document.activeElement;
-  if (!cur || !items.includes(cur)) { items[0]?.focus(); return; }
+  if (!cur || !items.includes(cur)) {
+    const off = (el) => { const b = el.getBoundingClientRect(); return Math.hypot(b.left + b.width / 2 - lastFocus.x, b.top + b.height / 2 - lastFocus.y); };
+    (TV_APP && lastFocus ? items.reduce((a, b) => (!a || off(b) < off(a) ? b : a), null) : items[0])?.focus();
+    return;
+  }
   const a = cur.getBoundingClientRect();
   const acx = a.left + a.width / 2, acy = a.top + a.height / 2;
   const sameRow = cur.closest(".row");
