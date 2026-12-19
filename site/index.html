@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
   <title data-i18n="title">WiS TV · Xem phim với addon Stremio</title>
-  <meta name="description" content="WiS TV: xem phim từ tài khoản và addon Stremio trên Windows, Android, Android TV, iPhone và Linux. Phụ đề tự khớp với phim, xem chung với bạn bè, hồ sơ cho cả nhà.">
+  <meta name="description" content="WiS TV: xem phim từ tài khoản và addon Stremio trên Windows, Android, Android TV, LG TV, iPhone và Linux. Phụ đề tự khớp với phim, xem chung với bạn bè, hồ sơ cho cả nhà.">
   <script>
     if (window.matchMedia && matchMedia("(prefers-reduced-motion: no-preference)").matches && "IntersectionObserver" in window) document.documentElement.classList.add("anim");
   </script>
@@ -223,7 +223,7 @@
           <a class="btn" href="#download" data-i18n="hero.cta">Tải về miễn phí</a>
           <a class="more-link" href="#features" data-i18n="hero.more">Xem tính năng ›</a>
         </div>
-        <p class="platforms">Windows · Android · Android TV · iPhone · Linux</p>
+        <p class="platforms">Windows · Android · Android TV · LG TV · iPhone · Linux</p>
       </header>
 
       <div class="stage rv">
@@ -284,8 +284,8 @@
         <div class="split">
           <div class="rv">
             <h2><span data-i18n="dev.t1">Máy tính, điện thoại,</span><span class="dim" data-i18n="dev.t2">và cả TV.</span></h2>
-            <p class="body" data-i18n="dev.body">Trên Android TV, cả app lẫn trình phát điều khiển bằng nút D-pad của remote. Đăng nhập TV bằng mã QR, chiếu phim từ điện thoại lên TV hoặc máy tính rồi chọn phụ đề, tập ngay trên điện thoại.</p>
-            <p class="inline">Windows · Android · Android TV · iPhone · Linux</p>
+            <p class="body" data-i18n="dev.body">Trên Android TV và LG TV, cả app lẫn trình phát điều khiển bằng nút D-pad của remote. Đăng nhập TV bằng mã QR, chiếu phim từ điện thoại lên TV hoặc máy tính rồi chọn phụ đề, tập ngay trên điện thoại.</p>
+            <p class="inline">Windows · Android · Android TV · LG TV · iPhone · Linux</p>
           </div>
           <div class="rv"><div class="phone"><img src="shots/mobile-home.webp" width="1170" height="2532" alt="" data-i18n-alt="shot.mobile" loading="lazy"></div></div>
         </div>
@@ -345,6 +345,23 @@
             <p data-i18n="linux.desc">Gói .deb cho Ubuntu 22.04 trở lên và Debian 12, tự cài kèm libmpv. Video phát trong một cửa sổ mpv riêng. Trang bản phát hành có thêm bản AppImage tự cập nhật.</p>
             <div class="meta" data-i18n="checking">Đang kiểm tra…</div>
             <a class="btn" aria-disabled="true" data-i18n="linux.btn">Tải gói .deb</a>
+          </article>
+
+          <article class="card rv" data-tag="webos" data-ext=".ipk">
+            <h3><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="12.5" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 20l1.5-3.5M17 20l-1.5-3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>LG TV</h3>
+            <p data-i18n="webos.desc">Cho TV LG từ đời 2020, điều khiển bằng remote và đăng nhập bằng mã QR. Cài một lần từ máy tính cùng mạng Wi‑Fi qua chế độ nhà phát triển của TV.</p>
+            <div class="meta" data-i18n="checking">Đang kiểm tra…</div>
+            <a class="btn" aria-disabled="true" data-i18n="webos.btn">Tải tệp .ipk</a>
+            <details>
+              <summary data-i18n="webos.how">Cách cài</summary>
+              <ol>
+                <li data-i18n="webos.s1">Tạo tài khoản LG Developer miễn phí tại <a class="inline-link" href="https://webostv.developer.lge.com/" target="_blank" rel="noopener">webostv.developer.lge.com</a>.</li>
+                <li data-i18n="webos.s2">Trên TV: cài app Developer Mode từ LG Content Store, đăng nhập, bật Dev Mode Status. TV khởi động lại thì mở lại app và bật Key Server.</li>
+                <li data-i18n="webos.s3">Trên máy tính cùng mạng: cài <a class="inline-link" href="https://github.com/webosbrew/dev-manager-desktop/releases/latest" target="_blank" rel="noopener">webOS Dev Manager</a>, thêm TV bằng địa chỉ IP và Passphrase đang hiện trên TV.</li>
+                <li data-i18n="webos.s4">Trong Dev Manager, mở Apps → Install rồi chọn tệp .ipk ở trên. WiS TV sẽ hiện trong danh sách app của TV.</li>
+                <li data-i18n="webos.s5">Cứ 1000 giờ (khoảng 41 ngày) mở app Developer Mode bấm Extend Session Time một lần, nếu không TV sẽ gỡ app.</li>
+              </ol>
+            </details>
           </article>
         </div>
       </section>
@@ -427,7 +444,7 @@
         "lib.body": "Đăng nhập bằng tài khoản Stremio: addon, Thư viện và tiến độ xem đồng bộ như bình thường. Khám phá theo danh mục, xem lịch phát phim bộ, nhận thông báo tập mới.",
         "dev.t1": "Máy tính, điện thoại,",
         "dev.t2": "và cả TV.",
-        "dev.body": "Trên Android TV, cả app lẫn trình phát điều khiển bằng nút D-pad của remote. Đăng nhập TV bằng mã QR, chiếu phim từ điện thoại lên TV hoặc máy tính rồi chọn phụ đề, tập ngay trên điện thoại.",
+        "dev.body": "Trên Android TV và LG TV, cả app lẫn trình phát điều khiển bằng nút D-pad của remote. Đăng nhập TV bằng mã QR, chiếu phim từ điện thoại lên TV hoặc máy tính rồi chọn phụ đề, tập ngay trên điện thoại.",
         "more.title": "Và còn nữa.",
         "m1.t": "Hồ sơ cho cả nhà",
         "m1.p": "Mỗi người một Thư viện, lịch sử xem và kiểu phụ đề riêng, khoá bằng mã PIN.",
@@ -460,6 +477,14 @@
         "linux.title": "Linux",
         "linux.desc": "Gói .deb cho Ubuntu 22.04 trở lên và Debian 12, tự cài kèm libmpv. Video phát trong một cửa sổ mpv riêng. Trang bản phát hành có thêm bản AppImage tự cập nhật.",
         "linux.btn": "Tải gói .deb",
+        "webos.desc": "Cho TV LG từ đời 2020, điều khiển bằng remote và đăng nhập bằng mã QR. Cài một lần từ máy tính cùng mạng Wi‑Fi qua chế độ nhà phát triển của TV.",
+        "webos.btn": "Tải tệp .ipk",
+        "webos.how": "Cách cài",
+        "webos.s1": "Tạo tài khoản LG Developer miễn phí tại {lgdev}.",
+        "webos.s2": "Trên TV: cài app Developer Mode từ LG Content Store, đăng nhập, bật Dev Mode Status. TV khởi động lại thì mở lại app và bật Key Server.",
+        "webos.s3": "Trên máy tính cùng mạng: cài {devmanager}, thêm TV bằng địa chỉ IP và Passphrase đang hiện trên TV.",
+        "webos.s4": "Trong Dev Manager, mở Apps → Install rồi chọn tệp .ipk ở trên. WiS TV sẽ hiện trong danh sách app của TV.",
+        "webos.s5": "Cứ 1000 giờ (khoảng 41 ngày) mở app Developer Mode bấm Extend Session Time một lần, nếu không TV sẽ gỡ app.",
         footer: "WiS TV dùng tài khoản và addon Stremio của bạn. Đăng nhập và xem phim trong app.",
         footnote: "Ảnh trong trang là giao diện thật của WiS TV; phim trong ảnh là phim minh hoạ.",
         checking: "Đang kiểm tra…",
@@ -522,7 +547,7 @@
         "lib.body": "Sign in with your Stremio account: add-ons, Library and watch progress sync as usual. Browse catalogs, follow a calendar of upcoming episodes and get alerts when new ones arrive.",
         "dev.t1": "Computer, phone,",
         "dev.t2": "and TV.",
-        "dev.body": "On Android TV, the D-pad on the remote drives both the app and the player. Sign in on the TV with a QR code, cast from your phone to a TV or a computer, and pick subtitles and episodes on the phone.",
+        "dev.body": "On Android TV and LG TV, the D-pad on the remote drives both the app and the player. Sign in on the TV with a QR code, cast from your phone to a TV or a computer, and pick subtitles and episodes on the phone.",
         "more.title": "And more.",
         "m1.t": "Profiles for the family",
         "m1.p": "Each person gets their own Library, history and subtitle style, locked with a PIN.",
@@ -555,6 +580,14 @@
         "linux.title": "Linux",
         "linux.desc": "A .deb package for Ubuntu 22.04 or later and Debian 12 that installs libmpv with it. Video plays in a separate mpv window. The releases page also has a self-updating AppImage.",
         "linux.btn": "Download the .deb package",
+        "webos.desc": "For LG TVs from 2020 on, driven by the remote, with QR code sign-in. Install it once from a computer on the same Wi‑Fi through the TV's developer mode.",
+        "webos.btn": "Download the .ipk",
+        "webos.how": "How to install",
+        "webos.s1": "Create a free LG Developer account at {lgdev}.",
+        "webos.s2": "On the TV: install the Developer Mode app from the LG Content Store, sign in and turn on Dev Mode Status. After the TV restarts, open the app again and turn on Key Server.",
+        "webos.s3": "On a computer on the same network: install {devmanager} and add the TV with the IP address and Passphrase shown on the TV.",
+        "webos.s4": "In Dev Manager, open Apps → Install and pick the .ipk above. WiS TV then appears in the TV's app list.",
+        "webos.s5": "Every 1000 hours (about 41 days), open Developer Mode and press Extend Session Time once, or the TV removes the app.",
         footer: "WiS TV uses your Stremio account and add-ons. Sign in and watch inside the app.",
         footnote: "The pictures on this page show the real WiS TV interface; the films in them are made up.",
         checking: "Checking…",
@@ -617,7 +650,7 @@
         "lib.body": "用 Stremio 账号登录：插件、片库和观看进度照常同步。按目录浏览，查看剧集播出日历，新集上线时收到提醒。",
         "dev.t1": "电脑、手机，",
         "dev.t2": "还有电视。",
-        "dev.body": "在 Android TV 上，用遥控器方向键即可操作应用和播放器。扫码在电视上登录，从手机投屏到电视或电脑，并在手机上选择字幕和剧集。",
+        "dev.body": "在 Android TV 和 LG 电视上，用遥控器方向键即可操作应用和播放器。扫码在电视上登录，从手机投屏到电视或电脑，并在手机上选择字幕和剧集。",
         "more.title": "还有更多。",
         "m1.t": "全家共用的档案",
         "m1.p": "每人拥有自己的片库、观看记录和字幕样式，可用 PIN 锁定。",
@@ -650,6 +683,14 @@
         "linux.title": "Linux",
         "linux.desc": "适用于 Ubuntu 22.04 及以上和 Debian 12 的 .deb 安装包，会一并安装 libmpv。视频在单独的 mpv 窗口中播放。发布页面还提供可自动更新的 AppImage。",
         "linux.btn": "下载 .deb 安装包",
+        "webos.desc": "适用于 2020 年及以后的 LG 电视，用遥控器操作，可扫码登录。在同一 Wi‑Fi 下的电脑上通过电视的开发者模式安装一次即可。",
+        "webos.btn": "下载 .ipk 文件",
+        "webos.how": "安装方法",
+        "webos.s1": "在 {lgdev} 免费注册 LG Developer 账号。",
+        "webos.s2": "在电视上：从 LG Content Store 安装 Developer Mode 应用，登录并打开 Dev Mode Status。电视重启后再次打开该应用，打开 Key Server。",
+        "webos.s3": "在同一网络的电脑上：安装 {devmanager}，用电视上显示的 IP 地址和 Passphrase 添加电视。",
+        "webos.s4": "在 Dev Manager 中打开 Apps → Install，选择上面的 .ipk 文件。之后 WiS TV 会出现在电视的应用列表中。",
+        "webos.s5": "每 1000 小时（约 41 天）打开 Developer Mode 按一次 Extend Session Time，否则电视会删除该应用。",
         footer: "WiS TV 使用你的 Stremio 账号和插件。请在应用内登录并观看。",
         footnote: "本页图片为 WiS TV 的真实界面；图中影片为虚构示例。",
         checking: "正在检查…",
@@ -678,7 +719,7 @@
     const STORE = "wistv.lang";
     const REPO = "WallisSkill/stremio-display";
     const KIND = { "Mới": "new", "Sửa": "fix", "Nhanh hơn": "fast" };
-    const SIDELOADLY = document.querySelector('[data-i18n="ios.s1"] a').cloneNode(true);
+    const LINKS = Object.fromEntries([["sideloadly", "ios.s1"], ["lgdev", "webos.s1"], ["devmanager", "webos.s3"]].map(([name, key]) => [name, document.querySelector(`[data-i18n="${key}"] a`).cloneNode(true)]));
 
     function firstLang() {
       const asked = new URLSearchParams(location.search).get("lang");
@@ -704,8 +745,7 @@
       return n;
     };
     function fill(node, text) {
-      const parts = text.split("{sideloadly}");
-      node.replaceChildren(...parts.flatMap((part, i) => (i ? [SIDELOADLY.cloneNode(true), part] : [part])));
+      node.replaceChildren(...text.split(/\{(\w+)\}/).map((part, i) => (i % 2 ? LINKS[part]?.cloneNode(true) || `{${part}}` : part)));
     }
     function parseNotes(body) {
       const m = /<!-- wistv-notes ([\s\S]*?) -->/.exec(body || "");

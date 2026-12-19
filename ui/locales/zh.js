@@ -64,6 +64,7 @@ export default {
   "set.appAndroid": "直接安装在 Android 8 及以上手机（64 位）。",
   "set.appWindows": "Windows 10 和 11，有新版本时自动更新。",
   "set.appLinux": "Ubuntu 22.04 及以上和 Debian 12，视频在独立的 mpv 窗口中播放。",
+  "set.appLg": "2020 年及以后的 LG 电视，在电脑上通过 Developer Mode 安装。",
   "set.audio": "音频",
   "set.audioHint": "立体声会把 5.1/7.1 声音混成两个声道，对白在两侧都有，普通耳机和 Discord 屏幕共享都能听清。只有在你有真正的 5.1/7.1 音箱时才选环绕声。",
   "set.audioStereo": "立体声（推荐）",

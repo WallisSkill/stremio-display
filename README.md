@@ -16,6 +16,19 @@ cargo build --release -j 3
 
 File chạy: `src-tauri/target/release/wistv.exe`. Cần Stremio đã cài, hoặc đặt `WISTV_LIBMPV` và `WISTV_STREMIO_DIR`.
 
+## Bản cho TV LG
+
+Thư mục `webos/` đóng gói giao diện `ui/` thành app webOS (`.ipk`), phát bằng trình phát của TV.
+
+```
+cd webos
+npm ci
+npm run package
+install.cmd <IP của TV>
+```
+
+TV phải bật Developer Mode và Key Server. Cách cài cho người dùng có ở [trang tải](https://film.wis237.online/#download).
+
 ## Giấy phép
 
 WiS TV là phần mềm mã nguồn mở theo giấy phép [GNU GPL v3](LICENSE).

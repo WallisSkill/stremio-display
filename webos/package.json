@@ -1,0 +1,15 @@
+{
+  "name": "wistv-webos",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "package": "node build.mjs && ares-package --no-minify dist -o out"
+  },
+  "devDependencies": {
+    "@webos-tools/cli": "3.2.6",
+    "core-js": "^3.40.0",
+    "esbuild": "0.28.2",
+    "postcss": "^8.5.0"
+  }
+}

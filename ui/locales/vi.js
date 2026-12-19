@@ -64,6 +64,7 @@ export default {
   "set.appAndroid": "Cài thẳng trên điện thoại Android 8 trở lên (64-bit).",
   "set.appWindows": "Windows 10 và 11, tự cập nhật khi có bản mới.",
   "set.appLinux": "Ubuntu 22.04 trở lên và Debian 12, video phát trong cửa sổ mpv riêng.",
+  "set.appLg": "TV LG từ đời 2020, cài từ máy tính qua Developer Mode.",
   "set.audio": "Âm thanh",
   "set.audioHint": "Stereo trộn tiếng 5.1/7.1 về hai kênh, lời thoại nằm ở cả hai bên, nên tai nghe thường và khi chia sẻ màn hình qua Discord đều nghe rõ. Chỉ chọn âm thanh vòm nếu bạn có dàn loa 5.1/7.1 thật.",
   "set.audioStereo": "Stereo (khuyên dùng)",

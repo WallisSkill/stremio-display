@@ -9,19 +9,20 @@ TAG, VERSION = sys.argv[1], sys.argv[2]
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MARK = re.compile(r"<!-- wistv-notes (.*?) -->", re.S)
 KINDS = {"feat": "Mới", "fix": "Sửa", "perf": "Nhanh hơn"}
-SCOPES = {"ios": {"ios"}, "android": {"android"}, "windows": {"windows"}, "linux": {"linux"}, "desktop": {"windows", "linux"}, "mobile": {"ios", "android"}}
+SCOPES = {"ios": {"ios"}, "android": {"android"}, "windows": {"windows"}, "linux": {"linux"}, "webos": {"webos"}, "tv": {"webos", "android"}, "desktop": {"windows", "linux"}, "mobile": {"ios", "android"}}
 OTHER = {
     "ios": ["plugins/video/android", "src-tauri/src/android.rs"],
     "android": ["plugins/video/ios"],
     "windows": ["plugins/video/android", "plugins/video/ios", "src-tauri/src/android.rs"],
     "linux": ["plugins/video/android", "plugins/video/ios", "src-tauri/src/android.rs"],
 }
-TITLES = {"ios": "WiS TV cho iPhone", "windows": "WiS TV cho Windows", "android": "WiS TV cho Android", "linux": "WiS TV cho Linux"}
+TITLES = {"ios": "WiS TV cho iPhone", "windows": "WiS TV cho Windows", "android": "WiS TV cho Android", "linux": "WiS TV cho Linux", "webos": "WiS TV cho LG TV"}
 INTRO = {
     "ios": "Cài bằng Sideloadly, ký lại mỗi 7 ngày.",
     "windows": "Bản cài đặt cho Windows. Ứng dụng tự cập nhật khi mở. [Code signing policy](https://github.com/WallisSkill/stremio-display#code-signing-policy).",
     "android": "Bản cài đặt cho Android (arm64).",
     "linux": "Gói .deb cho Ubuntu/Debian (tự cài libmpv) và bản AppImage tự cập nhật (cần libmpv2 có sẵn trên máy).",
+    "webos": "Gói .ipk cho TV LG từ đời 2020, cài qua Developer Mode. Cách cài có ở https://film.wis237.online/#download.",
 }
 KEEP = 15
 FIRST = 12
@@ -80,7 +81,7 @@ def reachable(sha):
 def changes(since):
     with open(os.path.join(ROOT, ".github", "changelog-vi.json"), encoding="utf-8") as f:
         vi = json.load(f)
-    spec = ["src-tauri", "plugins", "ui", f".github/workflows/{TAG}.yml"] + [f":(exclude){p}" for p in OTHER[TAG]]
+    spec = [*(["ui", "webos"] if TAG == "webos" else ["src-tauri", "plugins", "ui"]), f".github/workflows/{TAG}.yml"] + [f":(exclude){p}" for p in OTHER.get(TAG, [])]
     rng = [f"{since}..HEAD"] if since else ["-n", "200", "HEAD"]
     raw = run("git", "log", "--no-merges", "--format=%H%x1f%s%x1f%B%x1e", *rng, "--", *spec)
     out = []

@@ -356,8 +356,21 @@ function mpvColor(v) {
 const P = {
   root: null, video: null, subsEl: null, hls: null, ctx: null, session: 0, base: null, hlsId: null,
   loaded: false, buffering: true, ended: false, finished: true, timer: null, raf: 0,
-  ext: [], sid: null, subDelay: 0, style: { ...SUB_STYLE }, sig: "", watch: null, saving: Promise.resolve(),
+  ext: [], sid: null, subDelay: 0, subSpeed: 1, fit: "", style: { ...SUB_STYLE }, sig: "", watch: null, saving: Promise.resolve(),
 };
+
+function layoutVideo() {
+  const v = P.video;
+  if (!v) return;
+  if (!window.__wistvLg) { v.style.objectFit = P.fit; return; }
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const ratio = v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : W / H;
+  const cover = P.fit === "cover" || P.fit === "fill";
+  const w = cover ? Math.round(Math.max(W, H * ratio)) : W;
+  const h = cover ? Math.round(Math.max(H, W / ratio)) : H;
+  Object.assign(v.style, { position: "absolute", maxWidth: "none", objectFit: "contain", width: `${w}px`, height: `${h}px`, left: `${Math.round((W - w) / 2)}px`, top: `${Math.round((H - h) / 2)}px` });
+}
 
 function ensureDom() {
   if (P.root) return;
@@ -366,6 +379,7 @@ function ensureDom() {
   P.video.setAttribute("webkit-playsinline", "");
   P.video.setAttribute("autopictureinpicture", "");
   P.video.preload = "auto";
+  layoutVideo();
   P.subsEl = document.createElement("div");
   P.subsEl.id = "wv-subs";
   P.root = document.createElement("div");
@@ -377,6 +391,7 @@ function ensureDom() {
   v.addEventListener("loadedmetadata", () => {
     if (P.finished) return;
     P.loaded = true;
+    layoutVideo();
     if (P.ctx.start > 0 && v.currentTime < 1) v.currentTime = P.ctx.start / 1000;
   });
   v.addEventListener("waiting", () => { P.buffering = true; });
@@ -390,7 +405,8 @@ function ensureDom() {
     if (useFallback()) return;
     finish({ error: P.base ? tr("web.cantPlay") : tr("web.format") });
   });
-  window.addEventListener("resize", paintStyle);
+  v.addEventListener("resize", layoutVideo);
+  window.addEventListener("resize", () => { paintStyle(); layoutVideo(); });
 }
 
 function bufferedEnd() {
@@ -401,8 +417,12 @@ function bufferedEnd() {
   return v.currentTime;
 }
 
+const nativeAudio = () => (!P.hls && P.video?.audioTracks?.length > 1 ? [...P.video.audioTracks] : []);
+const nativeAudioAt = () => nativeAudio().findIndex((t) => t.enabled);
+
 function trackList() {
   const out = [];
+  nativeAudio().forEach((t, i) => out.push({ id: i + 1, type: "audio", title: t.label || "", lang: t.language || "", codec: null, channels: null, external: false, selected: !!t.enabled }));
   if (P.hls) {
     P.hls.audioTracks.forEach((t, i) => out.push({ id: i + 1, type: "audio", title: t.name, lang: t.lang, codec: null, channels: t.channels || null, external: false, selected: P.hls.audioTrack === i }));
   }
@@ -425,10 +445,10 @@ function snapshot() {
     mute: v.muted,
     speed: v.playbackRate,
     sid: P.sid ? String(P.sid) : "no",
-    aid: P.hls ? String(P.hls.audioTrack + 1) : "1",
+    aid: P.hls ? String(P.hls.audioTrack + 1) : String(Math.max(0, nativeAudioAt()) + 1),
     subDelay: P.subDelay,
   };
-  const sig = `${P.ext.length}|${P.sid}|${P.hls ? P.hls.audioTracks.length + ":" + P.hls.audioTrack : ""}`;
+  const sig = `${P.ext.length}|${P.sid}|${P.hls ? P.hls.audioTracks.length + ":" + P.hls.audioTrack : nativeAudio().length + ":" + nativeAudioAt()}`;
   if (sig !== P.sig) { P.sig = sig; s.tracks = trackList(); }
   return s;
 }
@@ -456,7 +476,7 @@ function tick() {
 function currentCueText() {
   const list = P.sid ? P.ext[P.sid - 1]?.cues : null;
   if (!list || !list.length) return "";
-  const t = P.video.currentTime - P.subDelay;
+  const t = (P.video.currentTime - P.subDelay) / P.subSpeed;
   let lo = 0, hi = list.length - 1, idx = -1;
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
@@ -725,6 +745,7 @@ async function play({ stream, ctx }) {
   P.ext = [];
   P.sid = null;
   P.subDelay = 0;
+  P.subSpeed = 1;
   P.sig = "";
   P.watch = { lastPos: null, unsaved: 0, lastSave: Date.now(), wasPaused: false };
   P.finished = false;
@@ -791,9 +812,15 @@ function setProp({ name, value }) {
   const v = P.video;
   if (name === "volume") { v.volume = Math.max(0, Math.min(1, Number(value) / 100)); if (v.volume > 0) v.muted = false; return; }
   if (name === "speed") { v.playbackRate = Number(value) || 1; return; }
-  if (name === "sub-delay") { P.subDelay = Math.round((Number(value) || 0) * 10) / 10; return; }
+  if (name === "sub-delay") { P.subDelay = Math.round((Number(value) || 0) * 1000) / 1000; return; }
+  if (name === "sub-speed") { const r = Number(value); P.subSpeed = r > 0 ? r : 1; return; }
   if (name === "sid") { const n = Number(value); P.sid = n > 0 && n <= P.ext.length ? n : null; return; }
-  if (name === "aid") { if (P.hls) P.hls.audioTrack = Math.max(0, Number(value) - 1); return; }
+  if (name === "aid") {
+    const at = Math.max(0, Number(value) - 1);
+    if (P.hls) P.hls.audioTrack = at;
+    else nativeAudio().forEach((t, i) => { t.enabled = i === at; });
+    return;
+  }
   if (name === "sub-back-color" || name === "sub-outline-color" || name === "sub-border-color") return;
   throw tr("web.unsupportedProp", { name });
 }
@@ -823,8 +850,8 @@ function nativeSubs(show) {
   for (const c of [...(t.cues || [])]) t.removeCue(c);
   const list = show && P.sid ? P.ext[P.sid - 1]?.cues : null;
   if (list) for (const c of list) {
-    const start = c.start + P.subDelay;
-    const end = c.end + P.subDelay;
+    const start = c.start * P.subSpeed + P.subDelay;
+    const end = c.end * P.subSpeed + P.subDelay;
     if (end > 0) t.addCue(new VTTCue(Math.max(0, start), end, c.text));
   }
   t.mode = list && list.length ? "showing" : "disabled";
@@ -1068,6 +1095,11 @@ export const web = {
   },
   async player_command(args) { return command(args); },
   async player_set(args) { return setProp(args); },
+  async player_fill({ mode }) {
+    P.fit = { fit: "contain", zoom: "cover", fill: "fill" }[mode] || "contain";
+    layoutVideo();
+    return null;
+  },
   async player_stop() { if (!P.finished) finish({}); },
   player_fullscreen: fullscreen,
   async player_mini({ on }) {

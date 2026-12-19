@@ -1,0 +1,62 @@
+name: LG TV app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "webos/**"
+      - "ui/**"
+      - ".github/workflows/webos.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: webos
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: webos/package-lock.json
+
+      - name: Build package
+        working-directory: webos
+        run: |
+          set -e
+          export WISTV_VERSION="1.0.$(( ${{ github.run_number }} + 3 ))"
+          echo "VERSION=$WISTV_VERSION" >> "$GITHUB_ENV"
+          npm ci --no-audit --no-fund
+          npm run package
+          test -s "out/tv.wis.film_${WISTV_VERSION}_all.ipk"
+          mv "out/tv.wis.film_${WISTV_VERSION}_all.ipk" out/WiSTV-LG.ipk
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WiSTV-LG
+          path: webos/out/
+
+      - name: Publish package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          gh release view webos >/dev/null 2>&1 || gh release create webos --latest=false --title "WiS TV cho LG TV" --notes "Gói cài WiS TV cho TV LG."
+          for i in 1 2 3 4 5; do gh release upload webos webos/out/WiSTV-LG.ipk --clobber && break; [ "$i" = 5 ] && exit 1; sleep 20; done
+
+      - name: Write release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONUTF8: "1"
+        run: python3 .github/scripts/release_notes.py webos "$VERSION"

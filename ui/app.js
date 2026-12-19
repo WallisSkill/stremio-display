@@ -11,7 +11,8 @@ const PHONE_APP = !!TAURI && /Android|iPhone|iPad|iPod/i.test(navigator.userAgen
 const ANDROID = /Android/i.test(navigator.userAgent);
 const SEE_THROUGH = !!TAURI && /Windows/.test(navigator.userAgent);
 const MINI_CLASS = !TAURI ? null : ANDROID ? "pip" : PHONE_APP ? null : "mini";
-const TV_APP = !!TAURI && ANDROID && !window.matchMedia("(any-pointer: coarse)").matches;
+const LG_TV = !!window.__wistvLg;
+const TV_APP = LG_TV || (!!TAURI && ANDROID && !window.matchMedia("(any-pointer: coarse)").matches);
 if (TV_APP) document.documentElement.classList.add("tv");
 const listen = (name, fn) => (TAURI ? TAURI.event.listen(name, fn) : onWebEvent(name, fn));
 
@@ -1279,7 +1280,7 @@ const THUMB_GRID = 40;
 
 function thumbWanted() {
   const c = pl.ctx;
-  return pl.thumbOk !== false && !!c && !!pl.s.loaded && pl.s.duration > 0 && !c.stream?.infoHash && !isTvCtx();
+  return !LG_TV && pl.thumbOk !== false && !!c && !!pl.s.loaded && pl.s.duration > 0 && !c.stream?.infoHash && !isTvCtx();
 }
 
 function thumbPaint(entry, stale = false) {
@@ -1455,6 +1456,7 @@ function buildPlayer() {
   ui.fs = iconBtn("full", tr("pl.fullscreen"), toggleFullscreen);
   ui.mini = iconBtn("pip", tr("pl.mini"), () => setMini(!pl.mini), "mini-btn");
   ui.mini.hidden = true;
+  ui.fs.hidden = LG_TV;
   ui.miniPlay = iconBtn("pause", tr("pl.pause"), togglePause, "big");
   ui.miniBar = h("div", { class: "pl-minibar" },
     h("div", { class: "pl-mini-top" }, iconBtn("full", tr("pl.miniBack"), () => setMini(false)), iconBtn("close", tr("common.close"), () => closePlayer())),
@@ -1462,7 +1464,7 @@ function buildPlayer() {
   ui.miniBar.addEventListener("mousedown", (e) => { if (e.button === 0 && !e.target.closest("button")) call("window_drag").catch(() => {}); });
   ui.miniBar.addEventListener("dblclick", (e) => { e.stopPropagation(); if (!e.target.closest("button")) setMini(false); });
   ui.miniBar.addEventListener("click", (e) => e.stopPropagation());
-  call("player_mini_state").then((st) => { pl.miniOk = !!st?.ok; pl.miniAuto = pl.miniOk && !!st?.auto; ui.mini.hidden = !pl.miniOk || (pl.miniAuto && PHONE_APP && !TV_APP); ui.fitSig = ""; fitActions(); }).catch(() => {});
+  call("player_mini_state").then((st) => { pl.miniOk = !LG_TV && !!st?.ok; pl.miniAuto = pl.miniOk && !!st?.auto; ui.mini.hidden = !pl.miniOk || (pl.miniAuto && PHONE_APP && !TV_APP); ui.fitSig = ""; fitActions(); }).catch(() => {});
   if (MINI_CLASS === "pip") window.addEventListener("resize", () => { if (pl.miniOk) call("player_mini_state").then((st) => { if (!!st?.on !== !!pl.mini) applyMini(!!st?.on); }).catch(() => {}); });
   ui.menu = h("div", { class: "pl-menu", hidden: true });
   ui.menu.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -1803,11 +1805,11 @@ function setLock(on) {
   } else wake();
 }
 
-const FILL_MODES = ["fit", "zoom", "fill"];
+const FILL_MODES = LG_TV ? ["fit", "zoom"] : ["fit", "zoom", "fill"];
 const FILL_ICON = { fit: "fit", zoom: "crop", fill: "fill" };
 const savedFill = () => {
   const m = pref("fillmode", null);
-  return FILL_MODES.includes(m) ? m : pref("fill", TOUCH) ? "fill" : "fit";
+  return FILL_MODES.includes(m) ? m : pref("fill", TOUCH) ? FILL_MODES[FILL_MODES.length - 1] : "fit";
 };
 const nextFill = () => FILL_MODES[(FILL_MODES.indexOf(fillMode) + 1) % FILL_MODES.length];
 let fillMode = TOUCH ? "fill" : "fit";
@@ -2264,6 +2266,7 @@ const APPS = [
   ["Android", `${RELEASES}/android/WiSTV.apk`, ".apk", "set.appAndroid"],
   ["Windows", `${RELEASES}/windows/WiSTV-setup.exe`, ".exe", "set.appWindows"],
   ["Linux", `${RELEASES}/linux/WiSTV-linux-amd64.deb`, ".deb", "set.appLinux"],
+  ["LG TV", `${RELEASES}/webos/WiSTV-LG.ipk`, ".ipk", "set.appLg"],
 ];
 const IPHONE_FS =!TAURI && !document.documentElement.requestFullscreen && !document.documentElement.webkitRequestFullscreen;
 const STANDALONE = !TAURI && (navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches);
@@ -4634,7 +4637,7 @@ function paintRoom() {
 }
 
 const CAST_WS = ROOM_WS.replace(/room\/$/, "cast/");
-const CAST_SCREEN = !!TAURI && !TOUCH;
+const CAST_SCREEN = LG_TV || (!!TAURI && !TOUCH);
 const CAST_REMOTE = TOUCH;
 const CAST_BEAT_MS = 5000;
 const CAST_PING_MS = 30000;
@@ -5813,7 +5816,7 @@ async function renderSettings(view) {
       h("p", { class: "hint" }, tr("set.pcHint")));
     check(false);
   }
-  const ios = TAURI ? null : h("div", { class: "panel" }, h("h3", {}, tr("set.apps")),
+  const ios = TAURI || LG_TV ? null : h("div", { class: "panel" }, h("h3", {}, tr("set.apps")),
     h("p", { class: "hint" }, tr("set.appsHint")),
     h("div", { class: "dl-list" }, ...APPS.map(([name, url, ext, note]) => h("div", { class: "dl-item" },
       h("div", {}, h("b", {}, name), h("span", {}, tr(note))),
@@ -6062,8 +6065,8 @@ const linkShow = (c) => `${c.slice(0, 4)}-${c.slice(4)}`;
 
 function deviceLabel() {
   const ua = navigator.userAgent;
-  const os = /Android/.test(ua) ? (TV_APP ? "Android TV" : "Android") : /iPhone|iPad|iPod/.test(ua) ? "iPhone" : /Windows/.test(ua) ? "Windows" : /Mac OS/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "";
-  return [TAURI ? "WiS TV" : tr("link.browser"), os].filter(Boolean).join(" · ");
+  const os = LG_TV ? "LG TV" : /Android/.test(ua) ? (TV_APP ? "Android TV" : "Android") : /iPhone|iPad|iPod/.test(ua) ? "iPhone" : /Windows/.test(ua) ? "Windows" : /Mac OS/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "";
+  return [TAURI || LG_TV ? "WiS TV" : tr("link.browser"), os].filter(Boolean).join(" · ");
 }
 
 function linkCodeFromLink(link) {
@@ -6637,7 +6640,7 @@ const nav = { depth: 0, skip: false, queued: false };
 const navLayers = () => Math.max(0, app.stack.length - 1) + ($("#sheet").hidden ? 0 : 1) + (pl.open ? 1 : 0);
 
 function navSync() {
-  if (TAURI || nav.queued) return;
+  if (TAURI || LG_TV || nav.queued) return;
   nav.queued = true;
   queueMicrotask(() => {
     nav.queued = false;
@@ -6653,7 +6656,7 @@ function navSync() {
   });
 }
 
-if (!TAURI) {
+if (!TAURI && !LG_TV) {
   window.addEventListener("popstate", (e) => {
     const depth = e.state?.wistvDepth || 0;
     nav.depth = depth;
@@ -7353,7 +7356,7 @@ function playIntro() {
 }
 
 (async () => {
-  if (TAURI || STANDALONE) playIntro();
+  if (TAURI || STANDALONE || LG_TV) playIntro();
   try { app.user = await call("session"); } catch (e) { app.user = null; }
   let linked = null;
   let pairing = null;

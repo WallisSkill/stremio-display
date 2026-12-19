@@ -1,0 +1,14 @@
+{
+  "id": "tv.wis.film",
+  "version": "1.0.3",
+  "vendor": "WiS TV",
+  "type": "web",
+  "main": "index.html",
+  "title": "WiS TV",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "bgColor": "#050507",
+  "iconColor": "#111115",
+  "resolution": "1280x720",
+  "disableBackHistoryAPI": true
+}

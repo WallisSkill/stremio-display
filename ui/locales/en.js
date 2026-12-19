@@ -64,6 +64,7 @@ export default {
   "set.appAndroid": "Install directly on Android 8 or newer (64-bit).",
   "set.appWindows": "Windows 10 and 11, updates itself when a new version is out.",
   "set.appLinux": "Ubuntu 22.04 or newer and Debian 12; video plays in its own mpv window.",
+  "set.appLg": "LG TVs from 2020 on, installed from a computer through Developer Mode.",
   "set.audio": "Audio",
   "set.audioHint": "Stereo mixes 5.1/7.1 sound down to two channels with the dialogue on both sides, so normal headphones and Discord screen sharing hear it clearly. Pick surround only if you have real 5.1/7.1 speakers.",
   "set.audioStereo": "Stereo (recommended)",
