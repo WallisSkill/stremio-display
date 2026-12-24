@@ -284,19 +284,17 @@ pub fn judge(reference: &Reference, target: &[(i64, i64)]) -> Value {
 const EDGE_SHIFT_MS: i64 = 600_000;
 const EDGE_TOL_MS: i64 = 120;
 const EDGE_STEP_MS: i64 = 20;
-const EDGE_WIN_MS: i64 = 240_000;
-const EDGE_HOP_MS: i64 = 60_000;
 const EDGE_MIN: usize = 30;
 const EDGE_PEAK_GAIN: f64 = 0.05;
+const WINDOWS: [(i64, i64, usize, f64); 2] = [(240_000, 60_000, EDGE_MIN, EDGE_PEAK_GAIN), (75_000, 25_000, 20, 0.25)];
+const SHORT_SEG_EDGES: usize = 80;
+const SHORT_SEG_GAIN: f64 = 0.1;
 const EDGE_SAME_MS: i64 = 300;
 const SWITCH_COST: f64 = 6.0;
+const SWITCH_STEP_MS: i64 = 100;
 const SEG_MIN_CUES: usize = 12;
 const SEG_MIN_GAIN: f64 = 0.08;
 const SEG_MERGE_MS: i64 = 400;
-const SWITCH_LOOK_CUES: usize = 12;
-const SWITCH_LOOK_MS: i64 = 60_000;
-const LOST_MS_PER_HIT: f64 = 500.0;
-const SEEN_JUMP_COST: f64 = 1.0;
 const EDGE_MIN_GAIN: f64 = 0.12;
 
 fn near(events: &[i64], t: i64) -> bool {
@@ -355,75 +353,75 @@ fn peak(v: &[i32]) -> Option<(i64, i32, i32)> {
     Some((at as i64 * EDGE_STEP_MS - EDGE_SHIFT_MS, best, rival))
 }
 
-struct Switch {
-    at: i64,
-    lost: i64,
-    slack: i64,
-}
-
-fn switch_at(cues: &[(i64, i64)], first: usize, before: i64, after: i64) -> Switch {
-    let lo = cues[first - 1].1 + before;
-    let hi = cues[first].0 + after;
-    let (near, far) = (before.min(after), before.max(after));
-    let longest = cues.iter().map(|&(a, b)| b - a).max().unwrap_or(0);
-    let from = cues.partition_point(|&(a, _)| a < lo.min(hi) - far - longest);
-    let to = cues.partition_point(|&(a, _)| a <= lo.max(hi) - near);
-    let around = &cues[from..to.max(from)];
-    let lost = |t: i64| around.iter().map(|&(a, b)| (b.min(t - near) - a.max(t - far)).max(0)).sum::<i64>();
-    if hi <= lo {
-        let at = (lo + hi) / 2;
-        return Switch { at, lost: lost(at), slack: 0 };
+fn switch_time(events: &[i64], cues: &[(i64, i64)], before: i64, after: i64, floor: i64) -> i64 {
+    let worth = |c: (i64, i64), d: i64| [-1, 0, 2][near(events, c.0 + d) as usize + near(events, c.1 + d) as usize];
+    let lo = floor.max(cues[0].0 + before);
+    let hi = lo.max(cues[cues.len() - 1].0 + after);
+    let mut marks: Vec<(i64, i64)> = Vec::with_capacity(cues.len() * 2);
+    let mut score = 0;
+    for &c in cues {
+        marks.push((c.1 + before, worth(c, before)));
+        marks.push((c.0 + after + 1, -worth(c, after)));
+        score += worth(c, after);
     }
-    let mut best = i64::MAX;
-    let mut run = (lo, lo);
-    let mut open: Option<i64> = None;
-    let mut longest = 0;
+    marks.sort_by_key(|m| m.0);
+    let mut marks = marks.into_iter().peekable();
+    let mut best = i64::MIN;
+    let mut flats: Vec<(i64, i64)> = Vec::new();
     let mut t = lo;
     while t <= hi {
-        let cost = lost(t);
-        if cost < best {
-            best = cost;
-            run = (t, t);
-            longest = 0;
-            open = Some(t);
-        } else if cost == best {
-            let from = *open.get_or_insert(t);
-            if t - from > longest {
-                longest = t - from;
-                run = (from, t);
+        while let Some(m) = marks.next_if(|m| m.0 <= t) {
+            score += m.1;
+        }
+        if score > best {
+            best = score;
+            flats = vec![(t, t)];
+        } else if score == best {
+            match flats.last_mut() {
+                Some(f) if t - f.1 == EDGE_STEP_MS => f.1 = t,
+                _ => flats.push((t, t)),
             }
-        } else {
-            open = None;
         }
         t += EDGE_STEP_MS;
     }
-    Switch { at: (run.0 + run.1) / 2, lost: best, slack: run.1 - run.0 }
-}
-
-fn place_switches(events: &[i64], cues: &[(i64, i64)], parts: &mut [(usize, usize, i64)]) {
-    let score = |k: usize, d: i64| near(events, cues[k].0 + d) as i64 + near(events, cues[k].1 + d) as i64;
-    for n in 1..parts.len() {
-        let (a, b) = (parts[n - 1], parts[n]);
-        let from = (a.0 + 1).max(b.0.saturating_sub(SWITCH_LOOK_CUES));
-        let to = (b.1 - 1).min(b.0 + SWITCH_LOOK_CUES);
-        let anchor = cues[b.0].0;
-        let mut best: Option<(f64, i64, usize)> = None;
-        for f in from..=to {
-            if (cues[f].0 - anchor).abs() > SWITCH_LOOK_MS {
-                continue;
+    let (close, far) = (before.min(after), before.max(after));
+    let lost = |t: i64| cues.iter().map(|&(a, b)| (b.min(t - close) - a.max(t - far)).max(0)).sum::<i64>();
+    let mut least = i64::MAX;
+    let mut run = (lo, lo);
+    for (x, y) in flats {
+        let mut open: Option<i64> = None;
+        let mut t = x;
+        while t <= y {
+            let n = lost(t);
+            if n < least {
+                least = n;
+                run = (t, t);
+                open = Some(t);
+            } else if n == least {
+                let from = *open.get_or_insert(t);
+                if t - from > run.1 - run.0 {
+                    run = (from, t);
+                }
+            } else {
+                open = None;
             }
-            let moved: i64 = if f < b.0 { (f..b.0).map(|k| score(k, a.2) - score(k, b.2)).sum() } else { (b.0..f).map(|k| score(k, b.2) - score(k, a.2)).sum() };
-            let s = switch_at(cues, f, a.2, b.2);
-            let cost = moved as f64 + s.lost as f64 / LOST_MS_PER_HIT + if s.lost > 0 { SEEN_JUMP_COST } else { 0.0 };
-            if best.is_none_or(|(c, slack, _)| cost < c - 1e-9 || (cost < c + 1e-9 && s.slack > slack)) {
-                best = Some((cost, s.slack, f));
-            }
-        }
-        if let Some((_, _, f)) = best {
-            parts[n - 1].1 = f;
-            parts[n].0 = f;
+            t += SWITCH_STEP_MS;
         }
     }
+    (run.0 + run.1) / 2
+}
+
+fn place_switches(events: &[i64], cues: &[(i64, i64)], parts: &mut [(usize, usize, i64)]) -> Vec<i64> {
+    let mut at = vec![0];
+    for n in 1..parts.len() {
+        let (a, b) = (parts[n - 1], parts[n]);
+        let t = switch_time(events, &cues[a.0..b.1], a.2, b.2, at[n - 1]);
+        let first = cues.partition_point(|c| c.0 + b.2 < t).min(b.1 - 1).max(a.0 + 1);
+        parts[n - 1].1 = first;
+        parts[n].0 = first;
+        at.push(t);
+    }
+    at
 }
 
 fn standout(events: &[i64], edges: &[i64], d: i64) -> f64 {
@@ -452,23 +450,25 @@ fn flat(cues: &[(i64, i64)]) -> Vec<i64> {
 fn candidates(events: &[i64], cues: &[(i64, i64)]) -> Vec<i64> {
     let mut out: Vec<i64> = Vec::new();
     let (Some(first), Some(end)) = (cues.first().map(|c| c.0), cues.iter().map(|c| c.1).max()) else { return out };
-    let mut add = |edges: &[i64]| {
-        if edges.len() < EDGE_MIN {
+    let mut add = |edges: &[i64], min: usize, gain: f64| {
+        if edges.len() < min {
             return;
         }
         if let Some((d, best, rival)) = peak(&votes(events, edges)) {
-            if (best - rival) as f64 / edges.len() as f64 >= EDGE_PEAK_GAIN && !out.iter().any(|&c| (c - d).abs() <= EDGE_SAME_MS) {
+            if (best - rival) as f64 / edges.len() as f64 >= gain && !out.iter().any(|&c| (c - d).abs() <= EDGE_SAME_MS) {
                 out.push(d);
             }
         }
     };
-    add(&flat(cues));
-    let mut w = first;
-    while w < end {
-        let from = cues.partition_point(|c| c.0 < w);
-        let to = cues.partition_point(|c| c.0 < w + EDGE_WIN_MS);
-        add(&flat(&cues[from..to]));
-        w += EDGE_HOP_MS;
+    add(&flat(cues), EDGE_MIN, EDGE_PEAK_GAIN);
+    for (win, hop, min, gain) in WINDOWS {
+        let mut w = first;
+        while w < end {
+            let from = cues.partition_point(|c| c.0 < w);
+            let to = cues.partition_point(|c| c.0 < w + win);
+            add(&flat(&cues[from..to]), min, gain);
+            w += hop;
+        }
     }
     out
 }
@@ -544,7 +544,12 @@ fn fit_edges(events: &[i64], target: &[(i64, i64)], ratio: f64) -> Option<EdgeFi
         let weak = segs
             .iter()
             .enumerate()
-            .filter(|(_, s)| s.1 - s.0 < SEG_MIN_CUES || rate(s) < chance + SEG_MIN_GAIN || standout(events, &flat(&cues[s.0..s.1]), cands[s.2]) < EDGE_PEAK_GAIN)
+            .filter(|&(i, s)| {
+                let replays = i > 0 && cues[s.1 - 1].1 + cands[s.2] <= cues[s.0 - 1].1 + cands[segs[i - 1].2];
+                let edges = flat(&cues[s.0..s.1]);
+                let gain = if edges.len() < SHORT_SEG_EDGES { SHORT_SEG_GAIN } else { EDGE_PEAK_GAIN };
+                replays || s.1 - s.0 < SEG_MIN_CUES || rate(s) < chance + SEG_MIN_GAIN || standout(events, &edges, cands[s.2]) < gain
+            })
             .min_by(|a, b| rate(a.1).total_cmp(&rate(b.1)));
         let Some((i, s)) = weak else { break };
         let score = |k: usize| hits[s.0..s.1].iter().map(|h| h[k] as u32).sum::<u32>();
@@ -561,16 +566,9 @@ fn fit_edges(events: &[i64], target: &[(i64, i64)], ratio: f64) -> Option<EdgeFi
             _ => parts.push((s.0, s.1, d)),
         }
     }
-    place_switches(events, &cues, &mut parts);
+    let at = place_switches(events, &cues, &mut parts);
     let hit = parts.iter().map(|p| cues[p.0..p.1].iter().map(|&(a, b)| near(events, a + p.2) as u32 + near(events, b + p.2) as u32).sum::<u32>()).sum::<u32>() as f64 / all.len() as f64;
-    let segments = parts
-        .iter()
-        .enumerate()
-        .map(|(n, p)| {
-            let at = if n == 0 { 0 } else { switch_at(&cues, p.0, parts[n - 1].2, p.2).at };
-            (at, p.2)
-        })
-        .collect();
+    let segments = at.into_iter().zip(&parts).map(|(at, p)| (at, p.2)).collect();
     Some(EdgeFit { speed: ratio, segments, hit, chance })
 }
 
@@ -678,6 +676,23 @@ mod tests {
         assert!((segs[1][1].as_f64().unwrap() - 4.0).abs() <= 0.04, "{v}");
         let at = (segs[1][0].as_f64().unwrap() * 1000.0).round() as i64;
         assert!(at - 4_000 >= sub[cut - 1].1 && at - 1_200 <= sub[cut].0, "switch at {at} replays or skips text: {v}");
+    }
+
+    #[test]
+    fn edges_find_short_parts_around_a_cut_song() {
+        let sub = cues(33, 420);
+        let time = |i: usize| sub[i].0;
+        let (song, end, late) = (25, 45, 62);
+        let shift = |i: usize| if i < song { -30_000 } else if i < late { -78_000 } else { -64_000 };
+        let film: Vec<_> = (0..sub.len()).filter(|i| !(song..end).contains(i) && sub[*i].0 + shift(*i) > 0).map(|i| (sub[i].0 + shift(i), sub[i].1 + shift(i))).collect();
+        let v = judge_edges(&edge_events(&film), &sub);
+        let segs: Vec<(i64, i64)> = v["segments"].as_array().unwrap().iter().map(|s| ((s[0].as_f64().unwrap() * 1000.0) as i64, (s[1].as_f64().unwrap() * 1000.0) as i64)).collect();
+        assert_eq!(segs.len(), 3, "{v}");
+        for (got, want) in segs.iter().zip([-30_000, -78_000, -64_000]) {
+            assert!((got.1 - want).abs() <= EDGE_TOL_MS, "{v}");
+        }
+        assert!(segs[1].0 <= time(end) - 78_000, "the first line after the song is late: {v}");
+        assert!(segs[2].0 <= time(late) - 64_000, "{v}");
     }
 
     #[test]
