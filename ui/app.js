@@ -1965,8 +1965,8 @@ const sameLang = (a, b) => !!a && !!b && langName(a) === langName(b);
 let subLang = "vi";
 const setSubLang = (v) => { subLang = v; setPref("sublang", v); };
 const subPicks = () => { const v = pref("subpick", {}); return v && typeof v === "object" ? { ...v } : {}; };
-function rememberSub(choice) {
-  const id = pl.ctx?.m?.id;
+const rememberSub = (choice) => keepSub(pl.ctx?.m?.id, choice);
+function keepSub(id, choice) {
   if (!id) return;
   const all = subPicks();
   delete all[id];
@@ -2395,7 +2395,7 @@ function onPlayerState(s) {
     applyUpscale();
     applyReadAhead();
     pl.subSpeed = 1;
-    if (pl.syncOk == null && TAURI) call("subtitle_listen", { on: false }).then(() => { pl.syncOk = true; }, () => { pl.syncOk = false; });
+    if (pl.syncOk == null) call("subtitle_listen", { on: false }).then(() => { pl.syncOk = true; }, () => { pl.syncOk = false; });
     holdForSubs(session);
     setTimeout(() => preListen(session), 900);
     setTimeout(() => autoSub(session), 600);
@@ -2883,8 +2883,8 @@ function savedTiming(url) {
   return v && Number.isFinite(v.d) ? v : null;
 }
 
-function saveTiming(url, d, r, segs) {
-  const k = timingKey(url);
+const saveTiming = (url, d, r, segs) => keepTiming(timingKey(url), d, r, segs);
+function keepTiming(k, d, r, segs) {
   if (!k) return;
   const kept = Object.entries(pref("subtiming", {}) || {}).filter(([x]) => x !== k).slice(-(TIMING_KEEP - 1));
   const v = { d: Math.round(d * 1000) / 1000, r: r || 1, at: Date.now() };
@@ -3339,7 +3339,7 @@ function fillMenu(box) {
       h("button", { class: "pl-mini", tabindex: "-1", onclick: () => nudgeDelay(0.1) }, "+0.1s")),
     subStylePanel());
   const syncing = !!syncState()?.running;
-  const syncBtn = TAURI && pl.syncOk && Array.isArray(pl.subs) && pl.subs.length && pl.s.duration > 0 && syncSource()
+  const syncBtn = pl.syncOk && Array.isArray(pl.subs) && pl.subs.length && pl.s.duration > 0 && syncSource()
     ? h("button", { class: `pl-mini pl-sync ${syncing ? "busy" : ""} ${syncState()?.follow ? "on" : ""}`, tabindex: "-1", disabled: syncing || null, title: tr("sub.syncHint"), onclick: () => toggleSubSync() }, syncing ? h("i", { class: "spinner tiny" }) : null, h("span", {}, syncLabel(syncState())))
     : null;
   const addonCol = h("div", { class: "pl-col" }, h("h4", { class: "pl-col-head" }, h("span", {}, tr("sub.fromAddons")), syncBtn));
@@ -4803,6 +4803,7 @@ async function castPlay(m) {
   const meta = { id: md.id, type: md.type, name: md.name || "", poster: md.poster, background: md.background };
   if (Array.isArray(full?.videos)) meta.videos = full.videos;
   if (!hit) { toast(tr("cast.noSource"), true); openStreams(meta, md.vid, md.label); return; }
+  castSubTake(md);
   startPlayback(meta, md.vid, md.label, hit.stream, Math.floor((md.start || 0) * 1000), hit.addon);
 }
 
@@ -4941,9 +4942,30 @@ function castPick() {
   castPickList();
 }
 
+function castSubOf() {
+  const url = currentSubUrl();
+  const pick = subPicks()[pl.ctx.m.id];
+  if (!url) return pick?.off ? { off: true } : null;
+  const lang = pl.tracks.find((t) => t.type === "sub" && t.file === url)?.lang || pick?.lang;
+  return { url, lang, timing: savedTiming(url) };
+}
+
+function castSubTake(md) {
+  const s = md.sub;
+  if (!s || typeof s !== "object") return;
+  if (s.off) { keepSub(md.id, { off: true }); return; }
+  if (typeof s.url !== "string" || !/^https?:\/\//.test(s.url)) return;
+  keepSub(md.id, { lang: typeof s.lang === "string" ? s.lang : undefined, url: s.url });
+  const t = s.timing;
+  if (!t || !Number.isFinite(t.d)) return;
+  const segs = Array.isArray(t.s) && t.s.every((x) => Array.isArray(x) && Number.isFinite(x[0]) && Number.isFinite(x[1])) ? t.s : null;
+  keepTiming(`${md.vid}|${s.url}`, t.d, Number.isFinite(t.r) && t.r > 0 ? t.r : 1, segs);
+}
+
 function castTo(s) {
   if (!castable()) return;
   const media = roomMediaOf(pl.ctx, curTime());
+  media.sub = castSubOf();
   if (inRoom()) media.room = { code: room.code, key: room.host ? room.key : null, pw: room.pw, name: room.name };
   if (!castSend({ t: "cast", to: s.id, media })) { toast(tr("cast.offline"), true); return; }
   cast.target = s.id;

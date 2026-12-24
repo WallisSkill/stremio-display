@@ -1,4 +1,5 @@
 import { t as tr, serverText } from "./i18n.js";
+import { filmEdges, judgeEdges } from "./subsync.js";
 
 const API = "https://api.strem.io/api/";
 const CINEMETA = "https://v3-cinemeta.strem.io/manifest.json";
@@ -353,6 +354,41 @@ function mpvColor(v) {
   return `rgba(${parseInt(rgb.slice(0, 2), 16)},${parseInt(rgb.slice(2, 4), 16)},${parseInt(rgb.slice(4, 6), 16)},${alpha.toFixed(3)})`;
 }
 
+const TIMINGS_KEEP = 20;
+const subTimes = new Map();
+let film = { url: null, edges: null };
+
+function filmReference() {
+  const url = P.source;
+  if (P.finished || !url) return Promise.resolve([]);
+  if (film.url !== url) film = { url, edges: filmEdges(url).catch(() => []) };
+  return film.edges;
+}
+
+function subTimings(url) {
+  const old = subTimes.get(url);
+  if (old) return old;
+  const job = subText(url).then((text) => parseSubs(text).map((c) => [Math.round(c.start * 1000), Math.round(c.end * 1000)]).filter(([a, b]) => b > a));
+  subTimes.set(url, job);
+  job.catch(() => subTimes.delete(url));
+  for (const k of [...subTimes.keys()].slice(0, -TIMINGS_KEEP)) subTimes.delete(k);
+  return job;
+}
+
+async function syncOne(tracks, url) {
+  try {
+    const cues = await subTimings(url);
+    let best = { sure: false };
+    for (const t of tracks) {
+      const r = await judgeEdges(t, cues);
+      if (best.corr == null || (r.corr ?? -1) >= best.corr) best = r;
+    }
+    return { ...best, url };
+  } catch (e) {
+    return { url, error: String(e?.message || e) };
+  }
+}
+
 const P = {
   root: null, video: null, subsEl: null, hls: null, ctx: null, session: 0, base: null, hlsId: null,
   loaded: false, buffering: true, ended: false, finished: true, timer: null, raf: 0,
@@ -533,14 +569,17 @@ function setStyleProp(name, value) {
   return true;
 }
 
-async function addSubtitle(url, title, lang) {
+async function subText(url) {
   const via = P.base ? `${P.base}/subtitles.vtt?from=${encodeURIComponent(url)}` : url;
-  let text;
-  try { const res = await fetch(via); if (!res.ok) throw 0; text = await res.text(); }
+  try { const res = await fetch(via); if (!res.ok) throw 0; return await res.text(); }
   catch (e) {
     if (via === url) throw tr("web.subLoad");
-    try { text = await (await fetch(url)).text(); } catch (x) { throw tr("web.subLoad"); }
+    try { return await (await fetch(url)).text(); } catch (x) { throw tr("web.subLoad"); }
   }
+}
+
+async function addSubtitle(url, title, lang) {
+  const text = await subText(url);
   const cues = parseSubs(text);
   if (!cues.length) throw tr("web.subEmpty");
   P.ext.push({ title, lang, cues, url });
@@ -744,6 +783,7 @@ async function play({ stream, ctx }) {
   P.buffering = true;
   P.ext = [];
   P.sid = null;
+  P.source = null;
   P.subDelay = 0;
   P.subSpeed = 1;
   P.sig = "";
@@ -766,6 +806,7 @@ async function play({ stream, ctx }) {
     throw tr("err.sourceType");
   }
   if (P.finished || P.session !== ctx.session) return;
+  P.source = !stream.infoHash && /^https?:/i.test(media) && !/\.(m3u8|mp4)(\?|$)/i.test(media) ? media : null;
   P.fallback = P.base && !stream.infoHash && /^https?:/i.test(media) ? media : null;
   try {
     if (P.base) {
@@ -950,6 +991,14 @@ export const web = {
     const out = [];
     for (const [a, v] of results) for (const s of v?.subtitles || []) if (s.url) out.push({ ...s, addon: addonName(a) });
     return out;
+  },
+  async subtitle_listen() {},
+  async subtitle_sync({ urls }) {
+    const tracks = await filmReference();
+    const state = { indexed: tracks.length > 0, heard: 0, need: 0, cues: tracks[0]?.length || 0, listening: false };
+    const results = [];
+    if (tracks.length) for (const url of urls) results.push(await syncOne(tracks, url));
+    return { state, results };
   },
   async subtitle_info({ url }) {
     if (!/^https?:\/\//.test(url)) throw tr("err.badSubUrl");
